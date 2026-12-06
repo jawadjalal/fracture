@@ -1,29 +1,30 @@
 # FRACTURE
 
-A free, open-source browser roguelike. Hades-style rooms, Brotato-style builds, and an incremental Forge that pushes your damage numbers into the sextillions and beyond.
+A free, open-source browser roguelike. One endless arena, Brotato-style builds, Hades-style combat, and an incremental Forge that pushes your damage numbers into the sextillions and beyond.
 
 **Play it:** https://jawadjalal.com/fracture
 
-You are a delver breaking a mountain with a pickaxe. Every hit fractures into homing crystal shards that split again and again. Clear a room, pick a door, take a boon, raid the Broker's cart, fuse your tools, and go deeper.
+You are a delver breaking a mountain with a pickaxe. The pickaxe swings by itself; you move, dash and Shatter. Every hit fractures into homing crystal shards that split again and again. Clear a wave, take a reward, raid the shop, and go again. The arena starts small. Every boss breaks it open: it grows, shifts to a new map and gets deeper and stranger.
 
 ## What is in it
 
-- **20 delvers**, each with its own stats, starting tool and one rule that changes how you play. Most are unlocked by playing.
-- **Hades combat**: a three-hit pickaxe chain, a dash with i-frames (dodge a hit mid-dash for a Flawless ×4 strike), and Shatter.
-- **Brotato builds**: up to 6 auto tools across 8 behaviours (orbit, bolt, lob, beam, turret, aura, nova, boomerang). Two of the same tool and tier fuse into the next tier, up to IV.
-- **160 items** with stat trade-offs and on-kill, on-hit and on-hurt effects, sold in a cart after every room. You can lock offers and reroll. Six items of the same tag unlock a dramatic set bonus.
-- **19 primary stats**: damage, melee, shard, elemental, engineering, attack speed, crit, armor, dodge, luck, harvesting and more.
-- **Level-ups**: pick one of four stat cards. Every fifth level you pick a keystone that bends the whole run.
-- **6 veins of boons** (Ember, Frost, Storm, Blood, Void, Crystal), with 39 boons including duos.
-- **The Forge**: in-run multiplicative levels, which is the incremental core.
-- **Meta**: the Lodestone tree (three rings), permanent vein mastery, and Pressure pacts for more cinders.
-- **25 rooms across 5 biomes** with a boss every fifth room, then endless depths with an accelerating wall.
-- **20 enemy types** and 5 bosses with pattern state machines.
+- **An endless arena** that expands every 5 waves across 10 maps (5 biomes, each with a random alternate), each with its own hazards.
+- **340+ items in 10 rarities**: Common, Rare, Epic, Legendary, Mythic, Exalted, Celestial, Primordial, Fractured and Absolute. Luck and depth push the odds up.
+- **Luck and money builds**: interest on unspent ore, bounties, jackpots, chests and a gamble shrine.
+- **A deep Forge**: twelve rows of multiplicative upgrades plus Schematics, run-defining rules you pick as the Forge grows.
+- **Auto tools** across 8 behaviours. Two of the same tool and tier fuse, up to IV.
+- **Sets**: stack items of a tag to unlock set bonuses.
+- **Level-ups, keystones and six veins of boons**, including duos.
+- **Room mutators and elite affixes**: Blood moon, Gilded, Cursed, Glass, Volatile, Shielded, Arcane and more.
+- **Delvers** with their own stats, tools and rules, each with a permanent level.
+- **Three loops above the run**: Cinders for the Lodestone, Souls from Rebirth, and Cores from Super rebirth. Each loop multiplies the one below it.
+- **Gloom**: 13 difficulty levels that stack, unlocked by beating the second boss.
+- **Feats**, heirlooms and Grudge: every run, won or lost, makes the next one stronger.
 - **Accounts with just a name and a password**, cloud saves and a global leaderboard. Everything also works offline.
 
 ## Controls
 
-WASD move · Left click (or J) strike · Right click (or K) Shatter · Space dash · E open the cart · F Forge (between rooms) · Tab inventory · Esc pause · M mute
+WASD move · The pickaxe swings by itself · Left click (or K) Shatter · Space or right click dash · Enter shop and next wave · E shrine · F Forge (between waves) · Tab inventory · Esc pause · M mute
 
 ## Run it locally
 

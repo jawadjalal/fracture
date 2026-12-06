@@ -17,19 +17,10 @@
 <canvas id="game"></canvas>
 
 <div id="hud" class="hidden">
-  <div class="tl">
-    <div class="vitals">
-      <div class="lvring"><span id="lvlNum">1</span><em id="lvlPend"></em></div>
-      <div class="vbars">
-        <div class="hp"><div id="hpGhost" class="ghost"></div><div id="hpFill" class="fill"></div><span id="hpText"></span></div>
-        <div class="xpbar"><div id="xpFill"></div></div>
-        <div id="revives" class="revives"></div>
-      </div>
-    </div>
-  </div>
   <div class="tc">
     <div id="roomName" class="rname"></div>
     <div id="roomSub" class="rsub"></div>
+    <div class="wprog"><i id="waveFill"></i></div>
   </div>
   <div class="tr">
     <div id="oreBox" class="ore"><svg viewBox="0 0 24 24" width="22" height="22" fill="#f2c14e"><path d="M12 2.4l8.3 4.8v9.6L12 21.6l-8.3-4.8V7.2z"/><path d="M12 7.2l4.2 2.4v4.8L12 16.8l-4.2-2.4V9.6z" fill="#000" fill-opacity=".3"/></svg><span id="oreVal">0</span></div>
@@ -43,14 +34,21 @@
     <div id="passives" class="passives"></div>
     <div id="slots" class="slots"></div>
     <div class="toolrow"><div id="tools" class="tools"></div><span id="itemCount" class="icount"></span></div>
+    <div class="vitals">
+      <div class="lvring"><span id="lvlNum">1</span><em id="lvlPend"></em></div>
+      <div class="vbars">
+        <div class="hp"><div id="hpGhost" class="ghost"></div><div id="hpFill" class="fill"></div><span id="hpText"></span></div>
+        <div class="xpbar"><div id="xpFill"></div></div>
+        <div id="revives" class="revives"></div>
+      </div>
+    </div>
   </div>
   <div class="bc">
     <div id="combo" class="combo"><span class="lbl">Resonance</span><span id="comboVal"></span><div class="cbar"><div id="comboBar"></div></div></div>
     <div id="prompt" class="prompt"></div>
   </div>
   <div class="br">
-    <div class="ab"><div class="abi"><svg viewBox="0 0 24 24" width="26" height="26" fill="#e9ecf2" style="color:#e9ecf2"><path d="M4.2 20.6L14.6 10.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M8.6 3.6c4.8-1.6 9.6 0 12.4 3-3.4-.7-6.8.2-9.1 2.4L8.6 6.3z"/></svg></div><kbd>LMB</kbd></div>
-    <div class="ab" id="abShatter"><div class="abi"><svg viewBox="0 0 24 24" width="26" height="26" fill="#e9ecf2"><path d="M12 1.8l1.9 6.4 6.3-3.3-3.3 6.1 5.3 1.2-5.3 1.3 3.3 6-6.3-3.2L12 22.2l-1.9-6.9-6.3 3.2 3.3-6-5.3-1.3 5.3-1.2-3.3-6.1 6.3 3.3z"/></svg><div id="abShatterCd" class="cdov"></div></div><kbd>RMB</kbd></div>
+    <div class="ab" id="abShatter"><div class="abi"><svg viewBox="0 0 24 24" width="26" height="26" fill="#e9ecf2"><path d="M12 1.8l1.9 6.4 6.3-3.3-3.3 6.1 5.3 1.2-5.3 1.3 3.3 6-6.3-3.2L12 22.2l-1.9-6.9-6.3 3.2 3.3-6-5.3-1.3 5.3-1.2-3.3-6.1 6.3 3.3z"/></svg><div id="abShatterCd" class="cdov"></div></div><kbd>Click</kbd></div>
     <div class="ab" id="abDash"><div class="abi"><svg viewBox="0 0 24 24" width="26" height="26" style="color:#e9ecf2"><path d="M3.5 5.5l6.5 6.5-6.5 6.5M11.5 5.5l6.5 6.5-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg></div><div id="dashPips" class="dpips"></div><kbd>Space</kbd></div>
   </div>
   <div id="banner" class="banner"></div>
@@ -64,15 +62,33 @@
 <script src="js/data.js"></script>
 <script src="js/content/items.js"></script>
 <script src="js/content/items2.js"></script>
+<script src="js/content/items3.js"></script>
+<script src="js/content/items4.js"></script>
+<script src="js/content/items5.js"></script>
+<script src="js/content/items6.js"></script>
 <script src="js/content/sets.js"></script>
+<script src="js/content/sets2.js"></script>
+<script src="js/content/keystones2.js"></script>
+<script src="js/content/feats.js"></script>
 <script src="js/content/tools.js"></script>
+<script src="js/content/tools2.js"></script>
+<script src="js/content/tools3.js"></script>
 <script src="js/content/characters.js"></script>
 <script src="js/content/characters2.js"></script>
+<script src="js/content/characters3.js"></script>
+<script src="js/content/characters4.js"></script>
 <script src="js/content/enemies.js"></script>
+<script src="js/content/enemies2.js"></script>
+<script src="js/content/enemies3.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/tools.js"></script>
 <script src="js/game.js"></script>
+<script src="js/systems.js"></script>
+<script src="js/arena.js"></script>
+<script src="js/meta.js"></script>
+<script src="js/forge.js"></script>
+<script src="js/content/schematics.js"></script>
 <script src="js/api.js"></script>
 <script src="js/light.js"></script>
 <script src="js/net.js"></script>

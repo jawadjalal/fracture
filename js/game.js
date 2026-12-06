@@ -25,7 +25,7 @@ const G = {
 
 // ---------------- save ----------------
 const SAVE_KEY = 'fracture.save.v1';
-function defaultSave() { return { cinders: 0, meta: {}, best: 0, peak: 0, runs: 0, wins: 0, deepest: 0, sound: true, music: true, shake: true, mastery: {}, pacts: {}, bosses: 0, kills: 0, charWins: {}, lastChar: 'delver', maxHeat: 0, seen: {} }; }
+function defaultSave() { return { cinders: 0, meta: {}, best: 0, peak: 0, runs: 0, wins: 0, deepest: 0, sound: true, music: true, shake: true, mastery: {}, pacts: {}, bosses: 0, kills: 0, charWins: {}, lastChar: 'delver', maxHeat: 0, seen: {}, souls: 0, cores: 0, rebirths: 0, supers: 0, soulUps: {}, coreUps: {}, cindersSince: 0, soulsSince: 0, bestSince: 0, grudge: 0, heirloom: null, gloom: 0, gloomMax: 0, charGloom: {}, charXp: {}, feats: {}, runsAt: {} }; }
 function lodeSpent() { let t = 0; for (const m of LODESTONE) { const l = G.save.meta[m.id] || 0; for (let i = 0; i < l; i++) t += m.costs[i]; } return t; }
 function charUnlocked(c) { return !c.unlock || (() => { try { return !!c.unlock.test(G.save); } catch (e) { return false; } })(); }
 function persist() { writeSave(); if (typeof Net !== 'undefined') Net.pushSave(G.save); }
@@ -38,6 +38,11 @@ function sanitiseSave(raw) {
   for (const k of ['cinders', 'best', 'peak', 'runs', 'wins', 'deepest', 'bosses', 'kills', 'maxHeat']) d[k] = num(raw[k]);
   for (const k of ['sound', 'music', 'shake']) d[k] = bool(raw[k], d[k]);
   d.meta = map(raw.meta, 50); d.mastery = map(raw.mastery); d.pacts = map(raw.pacts, 5); d.charWins = map(raw.charWins); d.seen = map(raw.seen);
+  d.gloomMax = Math.floor(num(raw.gloomMax, GLOOM_MAX)); d.gloom = Math.min(d.gloomMax, Math.floor(num(raw.gloom, GLOOM_MAX)));
+  d.charGloom = map(raw.charGloom, GLOOM_MAX); d.charXp = map(raw.charXp); d.feats = map(raw.feats, 1); d.runsAt = map(raw.runsAt);
+  for (const k of ['souls', 'cores', 'rebirths', 'supers', 'cindersSince', 'soulsSince', 'bestSince']) d[k] = num(raw[k]);
+  d.soulUps = map(raw.soulUps, 100); d.coreUps = map(raw.coreUps, 100);
+  d.grudge = Math.floor(num(raw.grudge, 10)); d.heirloom = typeof raw.heirloom === 'string' && /^[a-z0-9_]{1,40}$/.test(raw.heirloom) ? raw.heirloom : null;
   d.lastChar = typeof raw.lastChar === 'string' && /^[a-z0-9_]{1,40}$/.test(raw.lastChar) ? raw.lastChar : d.lastChar;
   return d;
 }
@@ -46,8 +51,8 @@ function mergeSaves(a, b) {
   a = sanitiseSave(a); b = sanitiseSave(b);
   const base = (b.runs > a.runs || (b.runs === a.runs && b.cinders > a.cinders)) ? b : a, o = base === a ? b : a;
   const m = Object.assign({}, base);
-  for (const k of ['peak', 'deepest', 'wins', 'bosses', 'kills', 'maxHeat', 'runs']) m[k] = Math.max(a[k], b[k]);
-  for (const k of ['meta', 'mastery', 'charWins', 'seen']) { m[k] = Object.assign({}, base[k]); for (const x in o[k]) m[k][x] = Math.max(m[k][x] || 0, o[k][x]); }
+  for (const k of ['peak', 'deepest', 'wins', 'bosses', 'kills', 'maxHeat', 'runs', 'gloomMax', 'rebirths', 'supers']) m[k] = Math.max(a[k], b[k]);
+  for (const k of ['meta', 'mastery', 'charWins', 'seen', 'charGloom', 'charXp', 'feats', 'runsAt']) { m[k] = Object.assign({}, base[k]); for (const x in o[k]) m[k][x] = Math.max(m[k][x] || 0, o[k][x]); }
   return m;
 }
 function loadSave() { try { return sanitiseSave(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { } return defaultSave(); }
@@ -118,6 +123,9 @@ function computePrimary() {
     }
   }
   P.luck += 10 * (G.save.meta.lucky || 0);
+  // delver level: permanent per-delver growth
+  if (r.char) addStats(P, charLevelStats(charLevel((G.save.charXp || {})[r.char])));
+  const gs = Sys.grudgeStats(r); if (gs) addStats(P, gs);
   return P;
 }
 function recompute() {
@@ -159,6 +167,8 @@ function recompute() {
   s.splitDepth += f.depth || 0;
   track('Keystones', () => { for (const id of r.keys) if (KEY_BY_ID[id]) KEY_BY_ID[id].apply(s); });
   track('Boons', () => { for (const inst of allBoons()) BOON_BY_ID[inst.id].apply(s, powerOf(inst)); });
+  if (typeof Forge2 !== 'undefined') track('Schematics', () => Forge2.apply(s, P));
+  if (typeof Meta !== 'undefined') track('Rebirth', () => Meta.apply(s));
   s.strikeTime /= s.atkSpeed; s.volleyInterval /= Math.sqrt(s.atkSpeed);
   s.maxHp = Math.max(1, Math.round(s.maxHp));
   s.critChance = Math.min(0.9, s.critChance);
@@ -189,10 +199,11 @@ function newRun(charId) {
     rerolls: m.reroll || 0, defiance: m.defy || 0, bonusHp: 0, endless: false, won: false,
     startRt: G.rt, lastShop: -9, oreStreak: 0, oreStreakT: 0,
     char: ch ? ch.id : null, items: [], tools: [], cards: {}, keys: [], level: 1, xp: 0, pendingLevels: 0, pendingKeys: 0,
-    pacts, heat: heatOf(pacts), shopRerolls: 0, locked: [], P: emptyPrimary(), hooks: {},
+    pacts, heat: heatOf(pacts), gloom: Math.min(sv.gloom || 0, sv.gloomMax || 0), shopRerolls: 0, locked: [], P: emptyPrimary(), hooks: {},
   };
   if (ch && ch.tools) for (const id of ch.tools) if (TOOL_BY_ID()[id]) G.run.tools.push({ id, tier: 0 });
   if (m.slot && TOOLS.length) G.run.tools.push({ id: pick(TOOLS).id, tier: 0 });
+  Sys.onNewRun(G.run);
   G.player = null;
   recompute();
   G.player = makePlayer();
@@ -217,23 +228,57 @@ function makePlayer() {
 function endRun(victory) {
   const r = G.run, sv = G.save;
   const cleared = Math.max(0, r.room - 1 + (victory ? 1 : 0));
-  const heatMult = 1 + 0.12 * r.heat;
+  const heatMult = (1 + 0.12 * r.heat) * (1 + 0.25 * (r.gloom || 0));
   const cinders = Math.floor((cleared * 2.5 + r.bosses * 15 + Math.max(0, Math.log10(Math.max(1, r.peak)) - 1) * 1.5 + (victory || r.won ? 30 : 0)) * heatMult);
-  sv.cinders += cinders; sv.runs++;
+  const cMul = typeof Meta !== 'undefined' ? Meta.cinderMult() : 1;
+  const cindersOut = Math.floor(cinders * cMul);
+  sv.cinders += cindersOut; sv.runs++;
+  sv.cindersSince = (sv.cindersSince || 0) + cindersOut;
+  sv.bestSince = Math.max(sv.bestSince || 0, r.room);
   sv.deepest = Math.max(sv.deepest, r.room);
   sv.peak = Math.max(sv.peak, r.peak);
   sv.bosses = (sv.bosses || 0) + r.bosses;
   sv.kills = (sv.kills || 0) + r.kills;
   if (victory || r.won) { sv.wins++; sv.charWins[r.char] = (sv.charWins[r.char] || 0) + 1; sv.maxHeat = Math.max(sv.maxHeat || 0, r.heat); }
+  Sys.onEndRun(r, !!(victory || r.won));
+  // gloom: beating the second boss at your highest Gloom unlocks the next one
+  let gloomUp = false;
+  const g = r.gloom || 0;
+  if (r.bosses >= 2 || victory || r.won) {
+    if (g >= (sv.gloomMax || 0) && g < GLOOM_MAX) { sv.gloomMax = g + 1; gloomUp = true; }
+    if (r.char) sv.charGloom[r.char] = Math.max(sv.charGloom[r.char] || 0, g + (victory || r.won ? 1 : 0));
+  }
+  // delver xp
+  const lvBefore = charLevel(sv.charXp[r.char]);
+  const cxp = Math.round((cleared * 12 + r.bosses * 60 + (victory || r.won ? 250 : 0) + r.level * 5) * (1 + 0.15 * g));
+  if (r.char) sv.charXp[r.char] = (sv.charXp[r.char] || 0) + cxp;
+  const lvAfter = charLevel(sv.charXp[r.char]);
+  sv.runsAt[r.char || 'delver'] = (sv.runsAt[r.char || 'delver'] || 0) + 1;
+  // feats
+  const newFeats = [];
+  for (const ft of FEATS) {
+    if (sv.feats[ft.id]) continue;
+    let ok = false; try { ok = !!ft.test(sv, r, !!(victory || r.won)); } catch (e) { }
+    if (ok) { sv.feats[ft.id] = 1; sv.cinders += ft.reward || 0; newFeats.push(ft); }
+  }
   persist();
-  if (typeof Net !== 'undefined') Net.submitRun({ character: r.char, depth: r.room, peak: r.peak, heat: r.heat, victory: !!victory, seconds: Math.round(G.rt - r.startRt) });
+  if (typeof Net !== 'undefined') Net.submitRun({ character: r.char, depth: r.room, peak: r.peak, heat: r.heat + 3 * g, victory: !!victory, seconds: Math.round(G.rt - r.startRt) });
   G.state = 'over';
   UI.showHud(false);
   Sfx.intensity(0.15);
   UI.openOver({
-    victory, room: r.room, cleared, kills: r.kills, peak: r.peak, total: r.total, cinders,
+    victory, room: r.room, cleared, kills: r.kills, peak: r.peak, total: r.total, cinders: cindersOut,
     time: G.rt - r.startRt, bosses: r.bosses, boons: allBoons(),
+    gloom: g, gloomUp, cxp, lvBefore, lvAfter, char: r.char, feats: newFeats,
   });
+}
+
+// Lightless and Starless darken the room's ambient fill
+function gloomAmbient(c) {
+  const d = G.run ? gloomFx().dark + (Sys.has('dark') ? 2.2 : 0) : 0; if (!d) return c;
+  const m = /rgb\((\d+),\s*(\d+),\s*(\d+)\)/.exec(c); if (!m) return c;
+  const k = Math.max(0.35, 1 - 0.3 * d);
+  return `rgb(${Math.round(m[1] * k)},${Math.round(m[2] * k)},${Math.round(m[3] * k * 1.08)})`;
 }
 
 // ---------------- rooms ----------------
@@ -241,10 +286,11 @@ function buildRoom(n, reward) {
   const boss = n % 5 === 0;
   const shop = reward.kind === 'shop';
   const bi = n > CONFIG.runRooms ? (Math.floor((n - 1) / 5)) % BIOMES.length : biomeIndex(n);
-  const b = BIOMES[bi];
-  const W = boss ? 1560 : shop ? 1040 : Math.round(rand(1180, 1520));
-  const H = boss ? 1120 : shop ? 820 : Math.round(rand(860, 1060));
-  const c = boss ? 250 : shop ? 180 : rand(100, 240);
+  const mp = Sys.map(bi, n);
+  const b = mp.biome;
+  const W = G.arena ? G.arena.W : boss ? 1560 : shop ? 1040 : Math.round(rand(1180, 1520));
+  const H = G.arena ? G.arena.H : boss ? 1120 : shop ? 820 : Math.round(rand(860, 1060));
+  const c = G.arena ? Math.min(W, H) * 0.2 : boss ? 250 : shop ? 180 : rand(100, 240);
   const poly = [[-W / 2 + c, -H / 2], [W / 2 - c, -H / 2], [W / 2, -H / 2 + c], [W / 2, H / 2 - c], [W / 2 - c, H / 2], [-W / 2 + c, H / 2], [-W / 2, H / 2 - c], [-W / 2, -H / 2 + c]];
   const edges = poly.map((a, i) => {
     const bb = poly[(i + 1) % poly.length];
@@ -253,8 +299,9 @@ function buildRoom(n, reward) {
     if ((0 - a[0]) * nx + (0 - a[1]) * ny < 0) { nx = -nx; ny = -ny; }
     return { ax: a[0], ay: a[1], bx: bb[0], by: bb[1], nx, ny };
   });
-  const room = { n, boss, shop, biome: b, bi, W, H, poly, edges, pillars: [], reward, waves: [], waveIdx: -1, waveT: 0, waveThresh: 0,
-    doors: [], rewardTaken: false, doorsOpen: false, bossDead: false, broker: null, shopItems: null };
+  const room = { arena: !!G.arena, n, boss, shop, biome: b, bi, W, H, poly, edges, pillars: [], reward, waves: [], waveIdx: -1, waveT: 0, waveThresh: 0,
+    doors: [], rewardTaken: false, doorsOpen: false, bossDead: false, broker: null, shopItems: null,
+    mapIdx: mp.idx, hazard: boss || shop ? null : mp.hazard, mut: reward.mut || null, curse: reward.mut === 'cursed' ? pick(CURSE_POOL) : null, curseShown: false };
   if (!boss && !shop) {
     const count = randi(0, 4);
     for (let tries = 0; room.pillars.length < count && tries < 200; tries++) {
@@ -265,18 +312,18 @@ function buildRoom(n, reward) {
       if (room.pillars.some(q => Math.hypot(q.x - x, q.y - y) < q.r + pr + 140)) continue;
       room.pillars.push({ x, y, r: pr });
     }
-    room.waves = genWaves(n);
+    room.waves = genWaves(n, room);
   }
   if (shop) room.broker = { x: 0, y: -70 };
   renderFloor(room);
   return room;
 }
 
-function genWaves(n) {
-  const pool = enemyPool(n);
+function genWaves(n, room) {
+  const pool = (room && Sys.pool(n, room.mapIdx)) || enemyPool(n);
   const count = n <= 2 ? 2 : n <= 12 ? 3 : 4;
-  const budget = Math.min(42, 5 + n * 0.95) * (1 + 0.2 * pact('swarm'));
-  const eliteChance = n < 3 ? 0 : Math.min(0.18, 0.03 + n * 0.006) + 0.08 * pact('guard');
+  const budget = Math.min(42, 5 + n * 0.95) * (1 + 0.2 * pact('swarm')) * (1 + gloomFx().count) * (room ? Sys.waveScale(room) : 1);
+  const gfx = gloomFx(); const eliteChance = (n < 3 ? (gfx.earlyElite ? 0.03 : 0) : Math.min(0.18, 0.03 + n * 0.006)) + 0.08 * pact('guard') + gfx.elite + (room ? Sys.eliteBonus(room) : 0);
   const waves = [];
   for (let w = 0; w < count; w++) {
     let pts = budget * (0.75 + 0.15 * w);
@@ -347,7 +394,8 @@ function enterRoom(n, reward) {
     G.introT = 1.6;
     heal(p.maxHp * 0.4);
   } else {
-    UI.banner(n > CONFIG.runRooms ? `Depth ${n}` : R.biome.name, n > CONFIG.runRooms ? 'Endless' : `Room ${n} of ${CONFIG.runRooms}`);
+    const mt = R.mut ? MUTATORS[R.mut] : null;
+    UI.banner(n > CONFIG.runRooms ? `Depth ${n}` : R.biome.name, mt ? `${mt.name}. ${mt.line}` : n > CONFIG.runRooms ? 'Endless' : `Room ${n} of ${CONFIG.runRooms}`);
   }
   UI.bossBar(null);
   UI.prompt(null);
@@ -376,10 +424,10 @@ function spawnBoss() {
   const key = BIOMES[R.bi].boss;
   const bd = BOSSES[key];
   const sc = scaleFor(n);
-  const hp = bd.hp * sc * (1 + Math.max(0, n - 5) / 4) * (1 + 0.5 * pact('stone')) * (pact('tyrant') ? 2 : 1);
+  const hp = bd.hp * sc * (1 + Math.max(0, n - 5) / 4) * (1 + 0.5 * pact('stone')) * (pact('tyrant') ? 2 : 1) * (1 + gloomFx().hp) * (1 + gloomFx().boss);
   const e = {
     type: 'boss', key, d: bd, boss: true, x: 0, y: -R.H / 4, vx: 0, vy: 0, r: bd.r, hp, maxHp: hp, elite: false,
-    speed: bd.speed, dmg: Math.round((11 + n * 0.6) * (1 + 0.3 * pact('teeth'))), state: 'idle', t: 1.4, flash: 0, kbx: 0, kby: 0,
+    speed: bd.speed, dmg: Math.round((11 + n * 0.6) * (1 + 0.3 * pact('teeth')) * (1 + gloomFx().dmg)), state: 'idle', t: 1.4, flash: 0, kbx: 0, kby: 0,
     burnT: 0, burnDps: 0, burnTick: 0, chill: 0, chillT: 0, frozen: 0, acc: 0, accT: 0, accCrit: false,
     contactCd: 0, spawnT: 0.6, face: Math.PI / 2, anim: 0, dead: false, cur: null, queue: [], ph2: false, hidden: false, alpha: 1,
   };
@@ -416,6 +464,7 @@ function onCleared() {
   // the Broker's cart rolls into every cleared room
   R.broker = { x: Math.round(R.W * 0.3), y: Math.round(-R.H * 0.12) };
   R.shopItems = genShop(r.room);
+  Sys.onCleared();
   UI.toast('Room cleared', '#e9ecf2');
 }
 
@@ -450,6 +499,7 @@ function genDoors(n) {
       const rw = rollReward(n);
       if (rewards.some(o => o.kind === rw.kind && (o.kind !== 'boon' || o.vein === rw.vein))) continue;
       if (rw.kind !== 'boon' && rewards.some(o => o.kind === rw.kind)) continue;
+      rw.mut = Sys.rollMut(n);
       rewards.push(rw);
     }
   }
@@ -460,20 +510,20 @@ function genDoors(n) {
 function rollReward(n) {
   const r = G.run;
   const hasBoons = allBoons().length > 0;
-  const kinds = ['boon', 'ore', 'heart', 'polish', 'crate'];
-  const w = [52, 13, 9, hasBoons ? 12 : 0, n > 1 ? 14 : 0];
+  const kinds = ['boon', 'ore', 'heart', 'polish', 'crate', 'mystery'];
+  const w = [50, 12, 9, hasBoons ? 12 : 0, n > 1 ? 13 : 0, n > 2 ? 9 : 0];
   const k = weighted(kinds, w);
   if (k === 'boon') return { kind: 'boon', vein: Math.random() < 0.14 ? 'crystal' : pick(VEIN_IDS) };
   return { kind: k };
 }
 
 // ---------------- the Broker's cart: Brotato's shop ----------------
-function itemPrice(tier, n) { return Math.round(ITEM_TIER[tier].price * oreScale(n) * 0.7 * (1 + 0.4 * pact('purse'))); }
-function rollTier(n) { return weighted([0, 1, 2, 3], tierWeights(n, G.run.stats.luck || 0)); }
+function itemPrice(tier, n) { return Math.round(ITEM_TIER[tier].price * oreScale(n) * 0.7 * (1 + 0.4 * pact('purse')) * (1 + gloomFx().price)); }
+function rollTier(n, boost) { return weighted(TIER_IDX, tierWeights(n, G.run.stats.luck || 0, boost)); }
 // one offer: an item (70%) or a tool (30%)
-function rollOffer(n, minTier) {
+function rollOffer(n, minTier, boost) {
   const r = G.run;
-  let tier = Math.max(minTier || 0, rollTier(n));
+  let tier = Math.max(minTier || 0, rollTier(n, boost));
   if (Math.random() < 0.3 && TOOLS.length) {
     const tt = Math.min(tier, 2);
     // lean toward tools you already hold so they combine
@@ -484,7 +534,7 @@ function rollOffer(n, minTier) {
   const counts = {}; for (const id of r.items) counts[id] = (counts[id] || 0) + 1;
   // weight toward the tags of your build
   const tags = {}; for (const id of r.items) { const it = ITEM_BY_ID()[id]; if (it && it.tags) for (const t of it.tags) tags[t] = (tags[t] || 0) + 1; }
-  for (let tries = 0; tries < 4; tries++) {
+  for (let tries = 0; tries < 10; tries++) {
     const pool = ITEMS.filter(i => i.tier === tier + 1 && !(i.max && (counts[i.id] || 0) >= i.max));
     if (pool.length) {
       const w = pool.map(i => 1 + (i.tags || []).reduce((a, t) => a + (tags[t] || 0) * 0.35, 0));
@@ -495,14 +545,14 @@ function rollOffer(n, minTier) {
   }
   return null;
 }
-function rollShopItems(k, minTier) { const out = []; for (let i = 0; i < k * 3 && out.length < k; i++) { const o = rollOffer(G.run.room, minTier); if (o && !out.some(x => x.id === o.id && x.kind === o.kind)) out.push(o); } return out; }
+function rollShopItems(k, minTier, boost) { const out = []; for (let i = 0; i < k * 3 && out.length < k; i++) { const o = rollOffer(G.run.room, minTier, boost); if (o && !out.some(x => x.id === o.id && x.kind === o.kind)) out.push(o); } return out; }
 function genShop(n) {
   const r = G.run, k = 4 + (G.save.meta.cart ? 1 : 0);
   const keep = (r.locked || []).filter(Boolean).map(o => Object.assign({}, o, { sold: false, locked: true }));
   r.locked = [];
   return keep.concat(rollShopItems(Math.max(0, k - keep.length)));
 }
-function shopRerollCost() { const r = G.run; return Math.round(oreScale(r.room) * (2 + r.shopRerolls * 1.5) * (1 + 0.4 * pact('purse'))); }
+function shopRerollCost() { const r = G.run; return Math.round(oreScale(r.room) * (2 + r.shopRerolls * 1.5) * (1 + 0.4 * pact('purse')) * (1 + gloomFx().price)); }
 function canTakeTool(id, tier) { const r = G.run; return r.tools.length < 6 || (tier < 3 && r.tools.some(t => t.id === id && t.tier === tier)); }
 function addTool(id, tier) {
   const r = G.run;
@@ -555,7 +605,7 @@ function checkLevel() {
 function rollCards() {
   const r = G.run, k = 4, out = [];
   const pool = shuffle(UPGRADES.slice());
-  for (const u of pool) { if (out.length >= k) break; const t = weighted([0, 1, 2, 3], tierWeights(r.level * 1.2, r.stats.luck || 0)); out.push({ stat: u.stat, name: u.name, tier: t, value: u.values[t] }); }
+  for (const u of pool) { if (out.length >= k) break; const t = weighted([0, 1, 2, 3], tierWeights(r.level * 1.2, r.stats.luck || 0).slice(0, 4)); out.push({ stat: u.stat, name: u.name, tier: t, value: u.values[t] }); }
   return out;
 }
 function takeCard(c) { const r = G.run; r.cards[c.stat] = (r.cards[c.stat] || 0) + c.value; recompute(); Sfx.pick(); }
@@ -637,6 +687,7 @@ function grantReward(rw) {
     case 'trove':
       grantOre(90); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.3);
       offerBoonChoice(pick(VEIN_IDS)); break;
+    case 'mystery': Sys.mystery(); break;
     default: afterReward();
   }
 }
@@ -663,6 +714,7 @@ function dealDamage(e, base, src, opts) {
   d *= comboMult();
   if (s.power > 1 && d > 1) d = Math.pow(d, s.power);
   if (d !== d) d = 0; else if (!(d < 1e300)) d = 1e300;
+  d = Sys.absorb(e, d);
   e.hp -= d; e.flash = 0.07;
   r.total += d;
   if (d > r.peak) {
@@ -709,7 +761,7 @@ function applyChill(e, n) {
     for (let i = 0; i < 10; i++) addPart({ x: e.x, y: e.y, vx: rand(-160, 160), vy: rand(-160, 160), life: rand(0.3, 0.6), size: rand(2, 4), color: '#bfeaff', kind: 'debris', drag: 3, add: true });
   }
 }
-function heal(v) { const p = G.player; if (!p || p.dead) return; p.hp = Math.min(p.maxHp, p.hp + v * (1 - 0.4 * pact('famine'))); }
+function heal(v) { const p = G.player; if (!p || p.dead) return; p.hp = Math.min(p.maxHp, p.hp + v * (1 - 0.4 * pact('famine')) * (1 - gloomFx().heal)); }
 
 function findTarget(x, y, exclude) {
   let b = [null, null, null], d = [1e18, 1e18, 1e18];
@@ -830,6 +882,7 @@ function killEnemy(e, src) {
   }
   if (e.burnT > 0 && s.kindling) G.blasts.push({ x: e.x, y: e.y, dmg: e.maxHp * s.kindling * s.kindlingMult, r: 115, color: '#ff7a3d' });
   if (e.burnT > 0 && s.pyre) heal(2);
+  Sys.onKill(e);
   if (e.boss) onBossDeath(e);
 }
 
@@ -864,6 +917,7 @@ function hurtPlayer(dmg, src) {
   }
   if (G.god) return;
   const st = G.run.stats;
+  if (Sys.has('fragile')) dmg *= 1.5;
   if (st.dodge && Math.random() < st.dodge) { floatLabel(p.x, p.y - 36, 'DODGE', '#5aa7ff', 15); p.iframe = 0.25; if (Sfx.dodge) Sfx.dodge(); return; }
   dmg = Math.max(1, Math.round(dmg * st.dmgTaken));
   fireHook('hurt', dmg);
@@ -909,8 +963,9 @@ function updatePlayer(dt) {
   if (p.dead) return;
   let mx = (In.right ? 1 : 0) - (In.left ? 1 : 0), my = (In.down ? 1 : 0) - (In.up ? 1 : 0);
   const ml = Math.hypot(mx, my); if (ml > 0) { mx /= ml; my /= ml; }
-  if (In.mouseActive) { const w = screenToWorld(In.mx, In.my); p.aim = Math.atan2(w.y - p.y, w.x - p.x); }
-  else if (ml > 0 && p.strikeT <= 0) p.aim = Math.atan2(my, mx);
+  if (p.strikeT > 0) p.aim = p.strikeAng;
+  else if (In.mouseActive) { const w = screenToWorld(In.mx, In.my); p.aim = Math.atan2(w.y - p.y, w.x - p.x); }
+  else if (ml > 0) p.aim = Math.atan2(my, mx);
 
   p.iframe = Math.max(0, p.iframe - dt); p.hurtT = Math.max(0, p.hurtT - dt);
   p.postDash = Math.max(0, p.postDash - dt); p.hemoT = Math.max(0, p.hemoT - dt);
@@ -918,9 +973,21 @@ function updatePlayer(dt) {
   p.strikeCd = Math.max(0, p.strikeCd - dt); p.comboWindow = Math.max(0, p.comboWindow - dt);
   p.shatterCdT = Math.max(0, p.shatterCdT - dt);
   p.bufStrike = Math.max(0, p.bufStrike - dt); p.bufDash = Math.max(0, p.bufDash - dt); p.bufShatter = Math.max(0, p.bufShatter - dt);
-  if (In.take('strike') || In.lmb) p.bufStrike = 0.18;
+  if (In.take('strike')) p.bufStrike = 0.18;
+  // auto attack: the pickaxe swings by itself at the nearest foe in reach
+  p.autoT = Math.max(0, (p.autoT || 0) - dt);
+  if (G.phase === 'combat' && p.strikeCd <= 0 && p.strikeT <= 0 && p.autoT <= 0) {
+    let best = null, bd = 1e9;
+    const reach = s.strikeRange * 1.15 + 26;
+    for (const e of G.enemies) {
+      if (e.dead || e.hidden || e.spawnT > 0) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y) - e.r;
+      if (d < reach && d < bd) { bd = d; best = e; }
+    }
+    if (best) { p.bufStrike = 0.18; p.autoAim = Math.atan2(best.y - p.y, best.x - p.x); p.autoT = 0.05; }
+  }
   if (In.take('dash')) p.bufDash = 0.16;
-  if (In.take('shatter') || In.rmb) p.bufShatter = 0.18;
+  if (In.take('shatter') || In.lmb) p.bufShatter = 0.18;
 
   // passive healing: a slow trickle always, faster once you have not been hit for 3 seconds
   p.sinceHit = (p.sinceHit || 0) + dt;
@@ -970,7 +1037,7 @@ function updatePlayer(dt) {
       }
       if (s.dashEcho) G.zones.push({ kind: 'echo', x: p.x, y: p.y, r: 120, t: 0, dur: 0.5, dmg: s.baseDmg * s.dashEcho * s.temper });
     } else {
-      let sp = s.moveSpeed * (p.strikeT > 0 ? 0.5 : 1) * (p.shatterWind > 0 ? 0.15 : 1);
+      let sp = s.moveSpeed * (p.strikeT > 0 ? 0.82 : 1) * (p.shatterWind > 0 ? 0.15 : 1);
       const k = Math.min(1, dt * 16);
       p.vx = lerp(p.vx, mx * sp, k); p.vy = lerp(p.vy, my * sp, k);
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -1020,9 +1087,10 @@ function startStrike() {
   p.strikeDur = p.strikeT = s.strikeTime * (big ? 1.3 : 1);
   p.strikeCd = p.strikeDur * 0.78;
   p.strikeHitDone = false;
+  if (p.autoAim != null) { p.aim = p.autoAim; p.autoAim = null; }
   p.strikeAng = p.aim;
   p.swingDir = p.comboStep === 1 ? -1 : 1;
-  p.vx += Math.cos(p.aim) * (big ? 260 : 170); p.vy += Math.sin(p.aim) * (big ? 260 : 170);
+  p.vx += Math.cos(p.aim) * (big ? 130 : 80); p.vy += Math.sin(p.aim) * (big ? 130 : 80);
   Sfx.swing(p.comboStep);
   fireHook('strike');
 }
@@ -1092,6 +1160,7 @@ function shatterFire() {
     hits++;
     const kb = e.boss ? 80 : 520;
     e.kbx += dx / d * kb; e.kby += dy / d * kb;
+    if (e.frozen > 0) { G.blasts.push({ x: e.x, y: e.y, dmg: base * 1.5, r: 110, color: '#9fd8ff' }); floatLabel(e.x, e.y - e.r - 14, 'SHATTERED', '#9fd8ff', 14); e.frozen = 0; }
     if (s.shatterFreeze) applyChill(e, 99);
     spawnShards(e.x, e.y, s.shatterShards, base * s.shardRatio * 0.5 * s.splinter, 0, { exclude: e, angle: Math.atan2(dy, dx) });
     dealDamage(e, base, 'shatter', { crit: forceCrit });
@@ -1114,15 +1183,17 @@ function shatterFire() {
 // ---------------- enemies ----------------
 function makeEnemy(type, x, y, elite) {
   const d = ENEMIES[type], n = G.run.room, sc = scaleFor(n);
-  const hp = d.hp * sc * (elite ? 5 : 1) * (1 + 0.5 * pact('stone'));
+  const hp = d.hp * sc * (elite ? 5 : 1) * (1 + 0.5 * pact('stone')) * (1 + gloomFx().hp);
   return {
     type, d, x, y, vx: 0, vy: 0, r: d.r * (elite ? 1.3 : 1), hp, maxHp: hp, elite,
-    speed: d.speed * (elite ? 1.08 : 1) * rand(0.9, 1.1) * (1 + Math.min(0.35, n * 0.008)) * (1 + 0.15 * pact('haste')),
-    dmg: Math.round((d.dmg + n * 0.35) * (elite ? 1.4 : 1) * (1 + 0.3 * pact('teeth'))), state: 'move', t: rand(0.6, 1.8), flash: 0, kbx: 0, kby: 0,
+    speed: d.speed * (elite ? 1.08 : 1) * rand(0.9, 1.1) * (1 + Math.min(0.35, n * 0.008)) * (1 + 0.15 * pact('haste')) * (1 + gloomFx().speed),
+    dmg: Math.round((d.dmg + n * 0.35) * (elite ? 1.4 : 1) * (1 + 0.3 * pact('teeth')) * (1 + gloomFx().dmg)), state: 'move', t: rand(0.6, 1.8), flash: 0, kbx: 0, kby: 0,
     burnT: 0, burnDps: 0, burnTick: 0, chill: 0, chillT: 0, frozen: 0, acc: 0, accT: 0, accCrit: false,
     contactCd: 0, spawnT: 0, face: 0, anim: Math.random() * 10, dead: false, ang: 0, dashHit: -1, hidden: false, alpha: 1,
   };
 }
+const _makeEnemy = makeEnemy;
+makeEnemy = function (type, x, y, elite) { const e = _makeEnemy(type, x, y, elite); Sys.onMake(e); return e; };
 
 function fireBullet(x, y, a, spd, dmg, r, color) {
   G.bullets.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: r || 7, dmg, life: 5, color: color || '#ff3d7f' });
@@ -1167,6 +1238,7 @@ function updateEnemy(e, dt) {
   updateStatus(e, dt);
   if (e.dead) return;
   if (e.spawnT > 0) { e.spawnT -= dt; e.x += e.kbx * dt; e.y += e.kby * dt; e.kbx *= 0.9; e.kby *= 0.9; confine(e); return; }
+  Sys.tickEnemy(e, dt);
   const p = G.player;
   const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1;
   const ux = dx / dist, uy = dy / dist;
@@ -1590,6 +1662,7 @@ function updatePickups(dt) {
     if (!p.dead && d < p.r + 10 && k.t > 0.25) {
       G.pickups.splice(i, 1);
       if (k.kind === 'ore') { r.ore += k.val; r.oreStreak++; r.oreStreakT = 0.6; Sfx.coin(r.oreStreak); UI.pulseOre(); }
+      else if (k.kind === 'chest') Sys.openChest(k);
       else if (k.kind === 'crate') { Sfx.crate ? Sfx.crate() : Sfx.pick(); const offers = rollShopItems(3, 0); if (offers.length) UI.openCrate(offers, null); }
       else if (k.kind === 'heal') { heal(k.val); floatLabel(p.x, p.y - 30, '+' + k.val, '#ff6b7a', 13); Sfx.pick(); }
     }
@@ -1702,6 +1775,7 @@ function step(dt) {
   updatePlayer(dt);
   updateRoomFlow(dt);
   if (G.phase === 'combat' && !G.player.dead) { if (typeof Tools !== 'undefined') Tools.update(dt); fireHook('tick', dt); }
+  Sys.tick(dt); Sys.tickWorld(dt);
   updateSpawns(dt);
   for (const e of G.enemies) (e.boss ? updateBoss : updateEnemy)(e, dt);
   separate();
@@ -1718,12 +1792,13 @@ function step(dt) {
   // prompts
   const R = G.room, p = G.player;
   if (!p.dead && (G.phase === 'cleared')) {
-    if (R.broker && Math.hypot(p.x - R.broker.x, p.y - R.broker.y) < 130) UI.prompt('<kbd>E</kbd> Browse the cart <span class="sep"></span><kbd>F</kbd> Forge <span class="sep"></span><kbd>Tab</kbd> Inventory');
-    else if (!R.rewardTaken) UI.prompt('Collect the reward <span class="sep"></span><kbd>F</kbd> Forge');
-    else UI.prompt('<kbd>F</kbd> Forge <span class="sep"></span>Walk through a door to go deeper');
+    if (Sys.nearShrine()) UI.prompt(`<kbd>E</kbd> Feed the shrine ${fmt(Sys.shrineCost())} ore <span class="sep"></span>It might give you anything`);
+    else if (R.broker && Math.hypot(p.x - R.broker.x, p.y - R.broker.y) < 130) UI.prompt('<kbd>E</kbd> Browse the cart <span class="sep"></span><kbd>F</kbd> Forge <span class="sep"></span><kbd>Tab</kbd> Inventory');
+    else if (!R.rewardTaken) UI.prompt('Pick one reward <span class="sep"></span><kbd>F</kbd> Forge');
+    else if (R.doorsOpen) UI.prompt(`<kbd>Enter</kbd> Shop, then wave ${G.run.room + 1} <span class="sep"></span><kbd>F</kbd> Forge <span class="sep"></span><kbd>Tab</kbd> Inventory`);
   } else if (G.phase === 'combat' && G.save.runs === 0 && G.run.room <= 2) {
     const t = G.time - (G.run.hintT0 === undefined ? (G.run.hintT0 = G.time) : G.run.hintT0);
-    const hints = ['<kbd>WASD</kbd> Move', '<kbd>Click</kbd> Strike. Three in a row is a combo', '<kbd>Space</kbd> Dash through attacks. Dodge one mid-dash for a Flawless', '<kbd>Right click</kbd> Shatter everything around you', 'Your tools fire on their own. Buy more at the cart after each room'];
+    const hints = ['<kbd>WASD</kbd> Move', 'Your pickaxe swings on its own at anything in reach. Every third swing is a heavy blow', '<kbd>Space</kbd> or <kbd>Right click</kbd> Dash through attacks. Dodge one mid-dash for a Flawless', '<kbd>Click</kbd> Shatter everything around you', 'Your tools fire on their own. Buy more in the shop after each wave'];
     UI.prompt(hints[Math.min(hints.length - 1, Math.floor(t / 5))]);
   } else if (G.phase !== 'dying') UI.prompt(null);
 }
@@ -1827,7 +1902,7 @@ function renderFloor(room) {
   x.strokeStyle = b.wall; x.lineWidth = 12; pathPoly(x, room.poly); x.stroke();
   x.strokeStyle = 'rgba(255,255,255,0.07)'; x.lineWidth = 2; pathPoly(x, room.poly); x.stroke();
   // entrance arch at the bottom
-  const by = room.H / 2;
+  const by = room.arena ? 1e9 : room.H / 2;
   x.fillStyle = b.void; x.fillRect(-55, by - 8, 110, 40);
   x.fillStyle = shade(b.wall, 8); x.fillRect(-66, by - 12, 12, 34); x.fillRect(54, by - 12, 12, 34);
   // pillars
@@ -1960,6 +2035,7 @@ function render() {
   drawDoors(ctx);
   drawSpawns(ctx);
   drawPickups(ctx);
+  Sys.drawWorld(ctx);
   drawProps(ctx, false);
   // shadows
   ctx.fillStyle = 'rgba(0,0,0,0.38)';
@@ -1968,6 +2044,7 @@ function render() {
   if (R.broker) drawBroker(ctx, R.broker);
   // y-sorted actors
   for (const e of G.enemies) drawEnemy(ctx, e);
+  for (const e of G.enemies) if (e.elite || e.shield > 0) Sys.drawAffix(ctx, e);
   if (!p.dead) drawPlayer(ctx, p);
   if (typeof Tools !== 'undefined') Tools.draw(ctx, false);
   drawFx(ctx, false);
@@ -1993,7 +2070,7 @@ function render() {
   for (const k of G.pickups) if (k.kind === 'reward') Light.add(k.x, k.y, 220, rewardColor(k.reward), 0.7); else if (k.kind === 'crate') Light.add(k.x, k.y, 110, '#9be37a', 0.6);
   if (R.doorsOpen) for (const d of R.doors) Light.add(d.x, d.y + 20, 240, rewardColor(d.reward), 0.75);
   if (R.broker) Light.add(R.broker.x + 52, R.broker.y - 30, 230, '#9be37a', 0.7);
-  Light.composite(ctx, M, R.biome.ambient || 'rgb(58,56,66)');
+  Light.composite(ctx, M, gloomAmbient(R.biome.ambient || 'rgb(58,56,66)'));
 
   // ---- unlit glow pass ----
   ctx.setTransform(M[0], 0, 0, M[3], M[4], M[5]);
@@ -2076,10 +2153,10 @@ function drawTele(ctx) {
   }
 }
 
-const REWARD_ICON = { boon: null, ore: 'ore', heart: 'heart', polish: 'polish', shop: 'shop', boss: 'boss', trove: 'boss', crate: 'shop' };
+const REWARD_ICON = { boon: null, ore: 'ore', heart: 'heart', polish: 'polish', shop: 'shop', boss: 'boss', trove: 'boss', crate: 'shop', mystery: 'crystal' };
 function rewardColor(rw) {
   if (rw.kind === 'boon') return VEINS[rw.vein].color;
-  return { ore: '#f2c14e', heart: '#ff4d5e', polish: '#dfeaff', shop: '#9be37a', boss: '#ff3e5e', trove: '#ffb52e', crate: '#9be37a' }[rw.kind] || '#fff';
+  return { ore: '#f2c14e', heart: '#ff4d5e', polish: '#dfeaff', shop: '#9be37a', boss: '#ff3e5e', trove: '#ffb52e', crate: '#9be37a', mystery: '#b65cff' }[rw.kind] || '#fff';
 }
 function rewardIcon(rw) { return rw.kind === 'boon' ? rw.vein : REWARD_ICON[rw.kind]; }
 
@@ -2105,6 +2182,8 @@ function drawDoors(ctx) {
     // reward preview floats above the door
     const bob = Math.sin(G.rt * 2.5 + d.x) * 4;
     drawIcon(ctx, rewardIcon(d.reward), col, d.x, d.y + 46 + bob, open ? 34 : 26, open ? 1 : 0.45);
+    if (d.reward.kind === 'mystery') { ctx.font = '900 22px "Big Shoulders Display", Impact, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText('?', d.x, d.y + 54 + bob); }
+    Sys.doorLabel(ctx, d);
   }
 }
 

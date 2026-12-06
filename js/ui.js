@@ -38,11 +38,11 @@ const UI = (() => {
 
   function init() {
     for (const id of ['hud', 'hpFill', 'hpGhost', 'hpText', 'revives', 'roomName', 'roomSub', 'oreVal', 'peakVal', 'boss', 'bossName', 'bossFill', 'bossHp',
-      'slots', 'passives', 'lvlNum', 'xpFill', 'lvlPend', 'tools', 'itemCount', 'combo', 'comboVal', 'comboBar', 'abShatter', 'abShatterCd', 'abDash', 'dashPips', 'prompt', 'banner', 'toast', 'screen', 'oreBox'])
+      'slots', 'passives', 'lvlNum', 'xpFill', 'lvlPend', 'tools', 'itemCount', 'combo', 'comboVal', 'comboBar', 'abShatter', 'abShatterCd', 'abDash', 'dashPips', 'prompt', 'banner', 'toast', 'screen', 'oreBox', 'waveFill'])
       el[id] = document.getElementById(id);
     el.screen.addEventListener('click', e => {
       const t = e.target.closest('[data-act]');
-      if (e.isTrusted && performance.now() - openedAt < 220) return;
+      if (e.isTrusted && performance.now() - openedAt < 160) return;
       if (t && actions[t.dataset.act]) { Sfx.ui(); actions[t.dataset.act](t.dataset, e); }
     });
     el.screen.addEventListener('mouseover', e => {
@@ -70,11 +70,16 @@ const UI = (() => {
     set('items', r.items.length, v => { el.itemCount.textContent = v ? v + ' items' : ''; });
     set('rev', r.defiance, v => { el.revives.innerHTML = v ? Array(v).fill('<i></i>').join('') : ''; });
     const R = G.room;
-    const nm = r.room > CONFIG.runRooms ? 'Depth ' + r.room : R.shop ? 'The Broker' : R.biome.name;
-    set('rn', nm, v => { el.roomName.textContent = v; });
+    set('rn', 'Wave ' + r.room, v => { el.roomName.textContent = v; });
     let alive = G.spawns.length; for (const e of G.enemies) if (!e.dead) alive++;
-    const sub = r.room > CONFIG.runRooms ? 'Endless' : `Room ${r.room} of ${CONFIG.runRooms}` + (G.phase === 'combat' && !R.boss ? ` · ${alive} left` : '');
+    const mt = R.mut && typeof MUTATORS !== 'undefined' ? MUTATORS[R.mut] : null;
+    const sub = (r.room > CONFIG.runRooms ? `Depth ${r.room - CONFIG.runRooms} · ` : '') + R.biome.name + (mt ? ` · ${mt.name}` : '') + (G.phase === 'combat' && !R.boss ? ` · ${alive} left` : '');
     set('rs', sub, v => { el.roomSub.textContent = v; });
+    // wave progress: sub-waves done plus this one emptying out
+    let wp = 1;
+    if (G.phase === 'combat' && !R.boss && R.waves.length) { const per = 1 / R.waves.length, cur = R.waves[Math.max(0, R.waveIdx)] || []; wp = Math.max(0, R.waveIdx) * per + per * (1 - Math.min(1, alive / Math.max(1, cur.length))); }
+    else if (G.phase === 'intro') wp = 0;
+    set('wp', Math.round(wp * 100), v => { el.waveFill.style.width = v + '%'; });
     oreShown = oreShown < r.ore ? Math.min(r.ore, oreShown + Math.max(1, (r.ore - oreShown) * 0.25)) : r.ore;
     set('ore', fmt(oreShown), v => { el.oreVal.textContent = v; });
     set('peak', fmt(r.peak), v => { el.peakVal.textContent = v; el.peakVal.style.color = numColor(r.peak); });
@@ -128,7 +133,9 @@ const UI = (() => {
 
   // ---------- screens ----------
   function open(kind, html, keyFn, cls) {
-    G.modal = kind; openedAt = performance.now();
+    // only a fresh screen ignores early clicks; re-rendering the same screen (after a purchase) must not
+    if (G.modal !== kind) openedAt = performance.now();
+    G.modal = kind;
     el.screen.className = 'screen on ' + (cls || 'modal');
     el.screen.innerHTML = html;
     modalKey = keyFn || null;
@@ -213,6 +220,11 @@ const UI = (() => {
       case 'swift': return '+' + Math.round((1 / Math.pow(0.92, l) - 1) * 100) + '%';
       case 'hide': return '+' + (12 * l) + ' HP';
       case 'depth': return '+' + l;
+      case 'vault': return l ? `${Math.round(Forge2.interestRate() * 100)}% · cap ${fmt(Forge2.interestCap())}` : '0%';
+      case 'charm': return '+' + (4 * l) + ' luck';
+      case 'haggle': return '−' + Math.round((1 - Math.pow(0.95, l)) * 100) + '%';
+      case 'crucible': return '+' + l + ' offers';
+      case 'bounty': return '+' + (6 * l) + '% ore';
     }
     return '';
   }
@@ -235,8 +247,9 @@ const UI = (() => {
       open('forge', `<div class="panel wide">
         <div class="mhead between"><div class="hl">${svgIcon('strike', '#f2c14e', 40)}<div><h2>The Forge</h2><p>Every level multiplies. Costs climb fast; ore climbs faster, if you keep going deeper.</p></div></div>
           <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmt(r.ore)}</span></div></div>
+        ${schemHtml()}
         <div class="rows">${rows}</div>
-        <div class="mfoot"><button class="btn ghost" data-act="maxAll">Spread ore across damage</button><span class="hint">Shift-click buys max · F or Esc to close</span></div>
+        <div class="mfoot"><button class="btn ghost" data-act="maxAll">Spread ore across damage</button><span class="dim">${Forge2.interestRate() ? `Interest after this wave: +${fmt(Forge2.interest())}` : 'Vault pays interest on unspent ore'}</span><span class="hint">Shift-click buys max · F or Esc to close</span></div>
       </div>`, e => {
         const n = parseInt(e.key, 10);
         if (n >= 1 && n <= FORGE.length) { buy(FORGE[n - 1].id, e.shiftKey); return true; }
@@ -244,6 +257,14 @@ const UI = (() => {
         return true;
       }, 'modal forgebg');
     };
+    const schemHtml = () => {
+      const owned = (r.schem || []).map(id => SCHEM_BY_ID[id]).filter(Boolean);
+      const owed = Forge2.owed(), next = Forge2.nextAt();
+      const chips = owned.map(sc => `<span class="schip" style="--sc:${sc.color}" title="${sc.line}">${sc.name}</span>`).join('');
+      const pick = owed ? `<div class="schoose"><p><b>Choose a schematic.</b> It rewrites a rule for the rest of the run.</p><div class="scards">${Forge2.offers().map(id => { const sc = SCHEM_BY_ID[id]; return `<button class="scard" style="--sc:${sc.color}" data-act="schem" data-id="${id}"><b>${sc.name}</b><span>${sc.line}</span></button>`; }).join('')}</div></div>` : '';
+      return `<div class="schems"><div class="srow"><span class="dim">Schematics</span>${chips || '<span class="dim">none yet</span>'}<span class="snext">${next ? `Next at ${next} Forge levels · you have ${Forge2.total()}` : 'All schematics earned'}</span></div>${pick}</div>`;
+    };
+    actions.schem = ds => { Forge2.take(ds.id); Sfx.rankUp ? Sfx.rankUp() : Sfx.pick(); render(); };
     const buy = (id, max) => {
       const f = FORGE_BY_ID[id]; let bought = 0;
       do {
@@ -251,7 +272,10 @@ const UI = (() => {
         if (l >= f.max) break;
         const c = forgeCost(f, l);
         if (r.ore < c) break;
-        r.ore -= c; r.forge[f.id] = l + 1; bought++;
+        const luck = Forge2.onBuy(f);
+        if (luck !== 'free') r.ore -= c; else floatLabel(G.player.x, G.player.y - 50, 'Free!', '#b65cff', 15);
+        r.forge[f.id] = (r.forge[f.id] || 0) + 1; bought++;
+        if (luck === 'double') floatLabel(G.player.x, G.player.y - 70, 'Double!', '#b65cff', 15);
         if (f.id === 'hide') heal(12);
       } while (max && bought < 500);
       if (bought) { recompute(); Sfx.buy(r.forge[f.id]); } else Sfx.deny();
@@ -353,6 +377,16 @@ const UI = (() => {
 
   // ---------- run end ----------
   function fmtTime(t) { const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); }
+  // keep one item for the next run. Dying caps it at Legendary; a win can keep anything
+  function heirloomHtml(o) {
+    const r = G.run; if (!r || !r.items.length) return '';
+    const cap = o.victory || r.won ? 99 : 4;
+    const ids = [...new Set(r.items)].filter(id => { const it = ITEM_BY_ID()[id]; return it && it.tier <= cap; })
+      .sort((a, b) => ITEM_BY_ID()[b].tier - ITEM_BY_ID()[a].tier).slice(0, 8);
+    if (!ids.length) return '';
+    const chosen = o.heir || G.save.heirloom;
+    return `<div class="heir"><p>Keep one heirloom for your next run${cap < 99 ? ' (up to Legendary)' : ''}${G.save.grudge ? `. Grudge ${G.save.grudge}: your next delver starts stronger` : ''}</p><div class="hrow">${ids.map(id => { const it = ITEM_BY_ID()[id]; return `<button class="hslot ${chosen === id ? 'on' : ''}" style="--tc:${ITEM_TIER[it.tier - 1].color}" data-act="heir" data-id="${id}" title="${it.name}">${itemIcon(it, 26)}<span>${it.name}</span></button>`; }).join('')}</div></div>`;
+  }
   function openOver(o) {
     const line = o.victory ? 'You broke the Core and walked out with it.' : pick(DEATH_LINES);
     const title = o.victory ? 'Surfaced' : o.room > CONFIG.runRooms ? `Fell at depth ${o.room}` : `Fell in room ${o.room}`;
@@ -367,11 +401,17 @@ const UI = (() => {
         <div><span>Total damage</span><b>${fmt(o.total)}</b></div>
         <div><span>Time</span><b>${fmtTime(o.time)}</b></div>
       </div>
-      <div class="cinders">+${o.cinders} cinders <span class="dim">· ${G.save.cinders} banked</span></div>
+      <div class="cinders">+${o.cinders} cinders${o.gloom ? ` <span class="gtag">Gloom ${o.gloom}</span>` : ''} <span class="dim">· ${G.save.cinders} banked</span></div>
+      ${o.gloomUp ? `<div class="gup">Gloom ${o.gloom + 1} unlocked: <b>${GLOOM[o.gloom + 1].name}</b>. ${GLOOM[o.gloom + 1].line}</div>` : ''}
+      ${o.char && CHAR_BY_ID()[o.char] ? `<div class="oxp">${CHAR_BY_ID()[o.char].name.replace(/^The /, '')} +${o.cxp} XP${o.lvAfter > o.lvBefore ? ` · <b>Level ${o.lvAfter}</b>` : ` · level ${o.lvAfter}`}</div>` : ''}
+      ${o.feats && o.feats.length ? `<div class="ofeats">${o.feats.map(f => `<div><b>${f.name}</b><span>${f.text}</span><em>+${f.reward || 0}</em></div>`).join('')}</div>` : ''}
+      ${Meta.canRebirth() ? `<div class="gup" style="border-color:rgba(255,159,67,.5);background:rgba(255,159,67,.12)">Rebirth is ready: ${fmt(Meta.soulsFor())} souls waiting. Open Rebirth from the title.</div>` : ''}
+      ${heirloomHtml(o)}
       <div class="obtns"><button class="btn ink big" data-act="again">Descend again</button><button class="btn ghost" data-act="lode">Lodestone</button><button class="btn ghost" data-act="toTitle">Title</button></div>
       <p class="hint">Enter to descend again</p>
     </div>`, e => { if (e.code === 'Enter' || e.code === 'Space') { actions.again(); return true; } return true; }, 'full dim');
     actions.again = () => { close(); openSelect(); };
+    actions.heir = ds => { G.save.heirloom = ds.id; persist(); o.heir = ds.id; openOver(o); };
     actions.lode = () => openLodestone(() => openOver(o));
     actions.toTitle = () => { close(); title(); };
   }
@@ -437,19 +477,23 @@ const UI = (() => {
       <p class="tag">Break the mountain. Break the numbers.</p>
       <div class="tmenu">
         <button class="btn ink big" data-act="start">Descend</button>
-        <button class="tlink" data-act="tlode">Lodestone <span class="dim">${sv.cinders} cinders</span></button>
+        <button class="tlink" data-act="tlode">Lodestone <span class="dim">${fmt(sv.cinders)} cinders</span></button>
+        <button class="tlink ${Meta.canRebirth() || Meta.canSuper() ? 'hot' : ''}" data-act="treb">Rebirth <span class="dim">${sv.rebirths || sv.supers || sv.souls ? `${fmt(sv.souls || 0)} souls${sv.cores || sv.supers ? ` · ${fmt(sv.cores || 0)} cores` : ''}` : `reach wave ${REBIRTH_WAVE}`}</span></button>
+        <button class="tlink" data-act="tfeats">Feats <span class="dim">${Object.keys(sv.feats || {}).length} of ${FEATS.length}</span></button>
         <button class="tlink" data-act="tboard">Leaderboard</button>
         <button class="tlink" data-act="tacct">${Net.user ? Net.user.name : 'Sign in'} <span class="dim">${Net.user ? 'cloud save on' : 'save your progress'}</span></button>
         <button class="tlink" data-act="ttog">Sound <span class="dim">${sv.sound ? 'on' : 'off'}</span></button>
       </div>
       ${statLine}
       <div class="controls">
-        <span><kbd>WASD</kbd> move</span><span><kbd>Click</kbd> strike</span><span><kbd>Right-click</kbd> shatter</span><span><kbd>Space</kbd> dash</span><span><kbd>F</kbd> forge</span><span><kbd>E</kbd> shop</span><span><kbd>Tab</kbd> inventory</span><span><kbd>Esc</kbd> pause</span>
+        <span><kbd>WASD</kbd> move</span><span>Pickaxe swings itself</span><span><kbd>Click</kbd> shatter</span><span><kbd>Space</kbd> / <kbd>Right-click</kbd> dash</span><span><kbd>F</kbd> forge</span><span><kbd>E</kbd> shop</span><span><kbd>Tab</kbd> inventory</span><span><kbd>Esc</kbd> pause</span>
       </div>
     </div>`, e => { if (e.code === 'Enter' || e.code === 'Space') { actions.start(); return true; } return false; }, 'full');
     actions.start = () => { Sfx.init(); close(); openSelect(); };
     actions.tlode = () => openLodestone();
     actions.tboard = () => { close(); openBoard('peak'); };
+    actions.tfeats = () => { close(); openFeats(); };
+    actions.treb = () => { close(); openRebirth(); };
     actions.tacct = () => { close(); openAccount(); };
     actions.ttog = () => { sv.sound = !sv.sound; Sfx.setSound(sv.sound); writeSave(); title(); };
   }
@@ -489,8 +533,11 @@ const UI = (() => {
   function priceBtn(price, can) { return `<div class="cfoot"><span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmt(price)}</span></div>`; }
 
   // ---------- the Broker's cart ----------
-  function openCart() {
+  function openCart(opts) {
     const R = G.room, r = G.run;
+    opts = opts || {};
+    const between = !!opts.between;
+    const KEY_STATS = ['maxHp', 'dmg', 'melee', 'shard', 'atkSpeed', 'crit', 'armor', 'dodge', 'speed', 'luck', 'harvest', 'regen'];
     const render = () => {
       const cards = R.shopItems.map((o, i) => {
         const can = !o.sold && r.ore >= o.price && (o.kind !== 'tool' || canTakeTool(o.id, o.tier));
@@ -498,21 +545,50 @@ const UI = (() => {
         return offerCard(o, i, 'cartBuy', { foot: o.sold ? '<div class="cfoot"><span class="dim">Sold</span></div>' : `<div class="cfoot">${lock}<span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmt(o.price)}</span></div>` });
       }).join('');
       const rc = shopRerollCost();
-      open('cart', `<div class="panel xwide hades">
-        <div class="mhead between"><div class="hl">${svgIcon('shop', '#9be37a', 40)}<div><h2 style="color:#9be37a">The Broker's cart</h2><p>Items stack. Two of the same tool and tier fuse into the next tier. Lock what you want to keep for the next room.</p></div></div>
-          <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmt(r.ore)}</span></div></div>
-        <div class="cards">${cards}</div>
-        <div class="toolbar"><span class="dim">Tools ${r.tools.length}/6</span>${r.tools.map(t => { const d = TOOL_BY_ID()[t.id]; return d ? `<span class="tchip" style="--tc:${d.color}">${toolIcon(d, 16)} ${d.name} ${tierRoman(t.tier)}</span>` : ''; }).join('')}</div>
-        <div class="mfoot"><button class="btn ghost" data-act="cartReroll">Reroll ${svgIcon('ore', '#f2c14e', 13)} ${fmt(rc)}</button><span class="hint">Click a card to buy · R reroll · Tab inventory · Esc to leave</span><button class="btn ghost" data-act="cartForge">Forge</button></div>
+      // equipped: six tool slots, the item pack, key stats and set progress
+      const slots = [];
+      for (let i = 0; i < 6; i++) {
+        const t = r.tools[i], d = t && TOOL_BY_ID()[t.id];
+        slots.push(d ? `<button class="eslot tool" style="--tc:${d.color}" data-act="cartSell" data-i="${i}" title="${d.name} ${tierRoman(t.tier)}: click to sell">${toolIcon(d, 24)}<b>${tierRoman(t.tier)}</b></button>` : '<div class="eslot empty"></div>');
+      }
+      const counts = {}; for (const id of r.items) counts[id] = (counts[id] || 0) + 1;
+      const ids = Object.keys(counts).sort((a, b) => (ITEM_BY_ID()[b] || {}).tier - (ITEM_BY_ID()[a] || {}).tier);
+      const pack = ids.map(id => { const it = ITEM_BY_ID()[id]; if (!it) return ''; return `<div class="eitem" style="--tc:${ITEM_TIER[it.tier - 1].color}" title="${it.name}">${itemIcon(it, 20)}${counts[id] > 1 ? `<span>${counts[id]}</span>` : ''}</div>`; }).join('') || '<p class="dim">Nothing yet.</p>';
+      const P = r.P || {};
+      const stats = KEY_STATS.map(k => { const d = STAT_DEFS[k], v = Math.round((P[k] || 0) * 10) / 10; return `<div class="est ${v < 0 ? 'neg' : v > 0 ? 'pos' : ''}"><span>${d.name}</span><b style="color:${v ? d.color : '#6b7080'}">${v > 0 ? '+' : ''}${v}${d.pct ? '%' : ''}</b></div>`; }).join('');
+      const sets = (r.sets || []).filter(x => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 4).map(x => { const top = x.set.tiers[x.set.tiers.length - 1].need; return `<div class="eset ${x.tier ? 'on' : ''}"><span>${x.set.name}</span><i style="width:${Math.min(100, x.n / top * 100)}%"></i><b>${x.n}/${top}</b></div>`; }).join('');
+      open('cart', `<div class="shopwrap">
+        <div class="panel hades shopmain">
+          <div class="mhead between"><div class="hl">${svgIcon('shop', '#9be37a', 36)}<div><h2 style="color:#9be37a">${between ? `Wave ${r.room} cleared` : "The Broker's cart"}</h2><p>Items stack. Two of the same tool and tier fuse. Lock what you want to keep.</p></div></div>
+            <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmt(r.ore)}</span></div></div>
+          <div class="cards">${cards}</div>
+          <div class="bulk"><button class="btn ink" data-act="cartAll">Buy all <span class="dim">B</span></button><span class="dim">Roll and buy</span>
+            <select id="bulkTier">${ITEM_TIER.slice(0, 8).map((t, i) => `<option value="${i}" ${i === (G.save.bulkTier || 0) ? 'selected' : ''}>${i ? t.name + ' and up' : 'Any rarity'}</option>`).join('')}</select>
+            <label class="bchk"><input type="checkbox" id="bulkTools" ${G.save.bulkTools === false ? '' : 'checked'}> tools</label>
+            <button class="btn ghost" data-act="cartBulk" data-n="10">×10</button><button class="btn ghost" data-act="cartBulk" data-n="100">×100</button><button class="btn ghost" data-act="cartBulk" data-n="100000">Until broke</button></div>
+          <div class="mfoot"><button class="btn ghost" data-act="cartReroll">Reroll ${svgIcon('ore', '#f2c14e', 13)} ${fmt(rc)}</button><button class="btn ghost" data-act="cartForge">Forge <span class="dim">F</span></button><span class="hint">1 to ${R.shopItems.length} buy · R reroll · Tab inventory</span>${between ? `<button class="btn ink big" data-act="cartNext">Wave ${r.room + 1} <span class="dim">Enter</span></button>` : ''}</div>
+        </div>
+        <aside class="panel hades shopside">
+          <h3>Equipped</h3>
+          <div class="eslots">${slots.join('')}</div>
+          <p class="ehint">Click a tool to sell it.</p>
+          <h3>Pack <span class="dim">${r.items.length}</span></h3>
+          <div class="epack">${pack}</div>
+          <h3>Stats <span class="dim">Lv ${r.level}</span></h3>
+          <div class="estats">${stats}</div>
+          ${sets ? `<h3>Sets</h3><div class="esets">${sets}</div>` : ''}
+        </aside>
       </div>`, e => {
         const n = parseInt(e.key, 10);
         if (n >= 1 && n <= R.shopItems.length) { actions.cartBuy({ i: n - 1 }); return true; }
         if (e.code === 'KeyR') { actions.cartReroll(); return true; }
-        if (e.code === 'Tab') { e.preventDefault(); close(); openInventory(() => openCart()); return true; }
-        if (e.code === 'Escape' || e.code === 'KeyE') { close(); return true; }
+        if (e.code === 'KeyB') { actions.cartAll(); return true; }
+        if (e.code === 'Tab') { e.preventDefault(); close(); openInventory(() => openCart(opts)); return true; }
+        if (between && (e.code === 'Enter' || e.code === 'Space')) { actions.cartNext(); return true; }
+        if (!between && (e.code === 'Escape' || e.code === 'KeyE')) { close(); return true; }
         if (e.code === 'KeyF') { actions.cartForge(); return true; }
         return true;
-      });
+      }, 'modal dim');
     };
     actions.cartBuy = (ds, ev) => {
       if (ev && ev.target && ev.target.closest('.lock')) return;
@@ -522,24 +598,67 @@ const UI = (() => {
       if (!takeOffer(o)) { toast('You already own the most of that', '#ff7d8a'); Sfx.deny(); return; }
       r.ore -= o.price; o.sold = true; o.locked = false; Sfx.buy(10 + o.tier * 5); render();
     };
+    // bulk: buy what passes the filter, reroll, repeat
+    const buyPass = (minTier, tools) => {
+      let n = 0, spent = 0;
+      for (const o of R.shopItems.slice().sort((a, b) => b.tier - a.tier)) {
+        if (o.sold || r.ore < o.price) continue;
+        if (o.kind === 'item' && o.tier < minTier) continue;
+        if (o.kind === 'tool' && (!tools || !canTakeTool(o.id, o.tier))) continue;
+        if (!takeOffer(o)) continue;
+        r.ore -= o.price; spent += o.price; o.sold = true; o.locked = false; n++;
+      }
+      return { n, spent };
+    };
+    const report = (n, spent, rolls, best) => {
+      if (!n) { toast(rolls ? `Nothing matched in ${rolls} rolls` : 'Nothing you can afford', '#ff7d8a'); Sfx.deny(); return; }
+      toast(`Bought ${n} for ${fmt(spent)} ore${rolls ? ` over ${rolls} rolls` : ''}${best >= 4 ? ` · best: ${ITEM_TIER[best].name}` : ''}`, best >= 4 ? ITEM_TIER[best].color : '#9be37a');
+      Sfx.buy(20);
+    };
+    actions.cartAll = () => {
+      const res = buyPass(0, true); recompute(); report(res.n, res.spent, 0, 0); render();
+    };
+    actions.cartBulk = ds => {
+      const sel = document.getElementById('bulkTier'), tb = document.getElementById('bulkTools');
+      const minTier = sel ? +sel.value : 0, tools = tb ? tb.checked : true;
+      G.save.bulkTier = minTier; G.save.bulkTools = tools;
+      const maxRolls = +ds.n;
+      let n = 0, spent = 0, rolls = 0, best = 0;
+      const itemsBefore = r.items.length;
+      for (let i = 0; i <= maxRolls; i++) {
+        const res = buyPass(minTier, tools); n += res.n; spent += res.spent;
+        if (i === maxRolls) break;
+        const c = shopRerollCost(); if (r.ore < c) break;
+        r.ore -= c; spent += c; r.shopRerolls++; rolls++;
+        const keep = R.shopItems.filter(x => x.locked && !x.sold);
+        R.shopItems = keep.concat(rollShopItems(Math.max(0, 4 + (G.save.meta.cart ? 1 : 0) + Forge2.lv('crucible') - keep.length)));
+      }
+      for (const id of r.items.slice(itemsBefore)) { const it = ITEM_BY_ID()[id]; if (it) best = Math.max(best, it.tier - 1); }
+      recompute(); report(n, spent, rolls, best); render();
+    };
+    actions.cartSell = ds => { const v = sellTool(+ds.i); if (v) { Sfx.coin(8); toast('+' + fmt(v) + ' ore', '#f2c14e'); } render(); };
     actions.lockOffer = ds => { const o = R.shopItems[+ds.i]; if (!o || o.sold) return; o.locked = !o.locked; r.locked = R.shopItems.filter(x => x.locked && !x.sold); render(); };
     actions.cartReroll = () => {
       const c = shopRerollCost(); if (r.ore < c) { Sfx.deny(); return; }
       r.ore -= c; r.shopRerolls++;
       const keep = R.shopItems.filter(x => x.locked && !x.sold);
-      R.shopItems = keep.concat(rollShopItems(Math.max(0, 4 + (G.save.meta.cart ? 1 : 0) - keep.length)));
+      R.shopItems = keep.concat(rollShopItems(Math.max(0, 4 + (G.save.meta.cart ? 1 : 0) + Forge2.lv('crucible') - keep.length)));
       Sfx.buy(4); render();
     };
-    actions.cartForge = () => { close(); openForge(() => openCart()); };
+    actions.cartForge = () => { close(); openForge(() => openCart(opts)); };
+    actions.cartNext = () => { close(); startNextWave(); };
     render();
   }
 
   // ---------- supply crate: take one, or break the rest down for ore ----------
-  function openCrate(offers, after) {
+  function openCrate(offers, after, chest) {
     const r = G.run;
+    const cc = chest ? chest.color : '#9be37a', cname = chest ? chest.name : 'Supply crate';
+    const best = offers.reduce((a, o) => Math.max(a, o.kind === 'item' ? o.tier : 0), 0);
+    if (best >= 4) { Sfx.levelUp && Sfx.levelUp(); }
     const cards = offers.map((o, i) => offerCard(o, i, 'crateTake', { foot: '<div class="cfoot"><span class="btn ink">Take</span></div>' })).join('');
     open('crate', `<div class="panel xwide hades">
-      <div class="mhead">${svgIcon('shop', '#9be37a', 40)}<div><h2 style="color:#9be37a">Supply crate</h2><p>Take one. The rest break down into ore.</p></div></div>
+      <div class="mhead">${svgIcon('shop', cc, 40)}<div><h2 style="color:${cc}">${cname}</h2><p>${best >= 4 ? `<b style="color:${ITEM_TIER[best].color}">${ITEM_TIER[best].name} inside.</b> ` : ''}Take one. The rest break down into ore.</p></div></div>
       <div class="cards">${cards}</div>
       <div class="mfoot"><button class="btn ghost" data-act="crateSkip">Break all for ore</button><span class="hint">Press 1 to ${offers.length}</span></div>
     </div>`, e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= offers.length) { actions.crateTake({ i: n - 1 }); } return true; });
@@ -634,16 +753,27 @@ const UI = (() => {
     const pressureOpen = (sv.bosses || 0) > 0 || sv.wins > 0;
     const render = () => {
       const grid = CHARACTERS.map((c, i) => { const ok = charUnlocked(c); return `<div class="chr ${ok ? '' : 'locked'} ${c.id === sel ? 'sel' : ''}" style="--cc:${c.color}" data-act="selChar" data-id="${c.id}">
-        <div class="chead" style="background:${ok ? c.color : '#2a2c33'}">${ok ? c.name.replace(/^The /, '').slice(0, 1) : '?'}</div><span>${ok ? c.name.replace(/^The /, '') : 'Locked'}</span>${sv.charWins && sv.charWins[c.id] ? '<i class="won"></i>' : ''}</div>`; }).join('');
+        <div class="chead" style="background:${ok ? c.color : '#2a2c33'}">${ok && (sv.charGloom || {})[c.id] ? `<s class="cg">${sv.charGloom[c.id]}</s>` : ''}${ok ? c.name.replace(/^The /, '').slice(0, 1) : '?'}</div><span>${ok ? c.name.replace(/^The /, '') : 'Locked'}</span>${sv.charWins && sv.charWins[c.id] ? '<i class="won"></i>' : ''}</div>`; }).join('');
       const c = CHAR_BY_ID()[sel];
       const tools = c && c.tools ? c.tools.map(id => { const d = TOOL_BY_ID()[id]; return d ? `<span class="tchip" style="--tc:${d.color}">${toolIcon(d, 16)} ${d.name}</span>` : ''; }).join('') : '';
       const heat = heatOf(sv.pacts);
+      const gm = sv.gloomMax || 0; sv.gloom = Math.min(sv.gloom || 0, gm);
+      const gl = sv.gloom;
+      const gpips = GLOOM.map((x, i) => `<button class="gpip ${i <= gl ? 'on' : ''} ${i > gm ? 'lock' : ''} ${i === gl ? 'cur' : ''}" data-act="gloomSet" data-i="${i}" title="${x.name}">${i}</button>`).join('');
+      const gbody = gl ? `<ul class="glines">${gloomLines(gl).map((t, i) => `<li class="${i === gl - 1 ? 'new' : ''}">${t}</li>`).join('')}</ul>` : '<p class="dim">No added danger. Beat the second boss to unlock Gloom 1.</p>';
+      const gloomBlock = `<h3 class="ph">Gloom <span style="color:${gl ? '#b48cff' : '#8b91a1'}">${gl}</span> <em class="gname">${GLOOM[gl].name}</em></h3><p class="dim">Each level stacks on the ones below and adds +25% cinders. Beat the second boss at your highest Gloom to unlock the next.</p><div class="gpips">${gpips}</div>${gbody}`;
+      const clv = c ? charLevel((sv.charXp || {})[c.id]) : 0, cxp = c ? (sv.charXp || {})[c.id] || 0 : 0;
+      const nextXp = charLevelXp(clv + 1), prevXp = charLevelXp(clv);
+      const lvBlock = c && charUnlocked(c) ? `<div class="clv"><b>Level ${clv}</b><span class="clbar"><i style="width:${clv >= 30 ? 100 : Math.round(100 * (cxp - prevXp) / (nextXp - prevXp))}%"></i></span><em>+${clv}% damage, +${2 * clv} max HP${clv >= 5 ? `, +${Math.floor(clv / 5)} luck and harvesting` : ''}</em>${(sv.charGloom || {})[c.id] ? `<span class="gbadge">Gloom ${sv.charGloom[c.id]}</span>` : ''}</div>` : '';
       const pacts = PACTS.map(pc => { const rk = sv.pacts[pc.id] || 0; return `<button class="pact ${rk ? 'on' : ''}" data-act="pact" data-id="${pc.id}"><span>${pc.name}</span><em>${rk ? pc.line(rk) : 'Off'}</em><b>${Array.from({ length: pc.max }, (_, k) => `<i class="${k < rk ? 'on' : ''}"></i>`).join('')}</b></button>`; }).join('');
       open('select', `<div class="panel xwide hades sel">
         <div class="mhead between"><div><h2>Choose a delver</h2><p>${CHARACTERS.filter(charUnlocked).length} of ${CHARACTERS.length} unlocked</p></div><button class="btn ghost" data-act="selBack">Back</button></div>
         <div class="selgrid">
           <div class="chars">${grid}</div>
-          <div class="cdetail">${c ? `<h3 style="color:${c.color}">${c.name}</h3><p class="cline">${c.line}</p><ul>${(c.perks || []).map(x => `<li>${x}</li>`).join('')}</ul><div class="toolsrow">${tools}</div>${!charUnlocked(c) ? `<p class="unl">${c.unlock.text}</p>` : ''}` : ''}
+          <div class="cdetail">${c ? `<h3 style="color:${c.color}">${c.name}</h3><p class="cline">${c.line}</p>${lvBlock}<ul>${(c.perks || []).map(x => `<li>${x}</li>`).join('')}</ul><div class="toolsrow">${tools}</div>${!charUnlocked(c) ? `<p class="unl">${c.unlock.text}</p>` : ''}` : ''}
+            ${sv.grudge ? `<p class="grudge">Grudge ${sv.grudge}: +${4 * sv.grudge}% damage, +${3 * sv.grudge} max HP, +${2 * sv.grudge} luck this run. Win to clear it.</p>` : ''}
+            ${sv.heirloom && ITEM_BY_ID()[sv.heirloom] ? `<p class="heirnote">Heirloom: <b style="color:${ITEM_TIER[ITEM_BY_ID()[sv.heirloom].tier - 1].color}">${ITEM_BY_ID()[sv.heirloom].name}</b> starts in your pack.</p>` : ''}
+            ${gloomBlock}
             ${pressureOpen ? `<h3 class="ph">Pressure <span style="color:${heat ? '#ff7a3d' : '#8b91a1'}">${heat}</span></h3><p class="dim">Each point is +12% cinders. Click a pact to raise it.</p><div class="pacts">${pacts}</div>` : '<p class="dim ph">Beat a boss to unlock Pressure.</p>'}
           </div>
         </div>
@@ -651,6 +781,7 @@ const UI = (() => {
       </div>`, e => { if (e.code === 'Enter') actions.selGo(); if (e.code === 'Escape') actions.selBack(); return true; }, 'modal dim');
     };
     actions.selChar = ds => { sel = ds.id; render(); };
+    actions.gloomSet = ds => { const i = +ds.i; if (i > (sv.gloomMax || 0)) { Sfx.deny(); return; } sv.gloom = i; writeSave(); render(); };
     actions.pact = ds => { const pc = PACTS.find(x => x.id === ds.id); sv.pacts[pc.id] = ((sv.pacts[pc.id] || 0) + 1) % (pc.max + 1); writeSave(); render(); };
     actions.selGo = () => { const c = CHAR_BY_ID()[sel]; if (!c || !charUnlocked(c)) { Sfx.deny(); return; } Sfx.init(); close(); newRun(sel); };
     actions.selBack = () => { close(); title(); };
@@ -684,6 +815,62 @@ const UI = (() => {
   }
 
   // ---------- leaderboard ----------
+  // ---------- rebirth and super rebirth ----------
+  function openRebirth(tab) {
+    const sv = G.save;
+    tab = tab || (sv.supers || Meta.canSuper() ? (tab || 'soul') : 'soul');
+    const upRow = (kind, u) => {
+      const l = kind === 'soul' ? Meta.su(u.id) : Meta.cu(u.id), max = l >= u.max, c = max ? 0 : u.cost(l);
+      const have = kind === 'soul' ? sv.souls || 0 : sv.cores || 0;
+      return `<button class="rup ${max ? 'max' : have >= c ? 'can' : ''}" data-act="rbuy" data-k="${kind}" data-id="${u.id}"><b>${u.name}</b><span>${l ? u.line(l) : 'Not taken'}</span><em>${max ? 'Max' : `${l ? 'Next: ' + u.line(l + 1) + ' · ' : ''}${fmt(c)} ${kind === 'soul' ? 'souls' : 'cores'}`}</em><i>${l}/${u.max}</i></button>`;
+    };
+    const souls = Meta.soulsFor(), cores = Meta.coresFor();
+    const body = tab === 'soul' ? `
+      <div class="rhead">
+        <div class="rcur soul"><span>Souls</span><b>${fmt(sv.souls || 0)}</b></div>
+        <div class="rinfo"><p>Rebirth resets your Cinders and the Lodestone. You keep delvers, levels, feats, Gloom and Souls. Each rebirth also gives a permanent ×1.25 damage, ×1.15 ore and ×1.1 cinders, stacking forever.</p>
+          <p class="dim">Rebirths ${sv.rebirths || 0} · best wave since last rebirth ${sv.bestSince || 0} · cinders since ${fmt(sv.cindersSince || 0)}</p></div>
+        <button class="btn ink big" data-act="rgo" ${souls ? '' : 'disabled'}>${souls ? `Rebirth for ${fmt(souls)} souls` : `Reach wave ${REBIRTH_WAVE}`}</button>
+      </div>
+      <div class="rgrid">${SOUL_UPS.map(u => upRow('soul', u)).join('')}</div>` : `
+      <div class="rhead">
+        <div class="rcur core"><span>Cores</span><b>${fmt(sv.cores || 0)}</b></div>
+        <div class="rinfo"><p>Super rebirth resets your Souls, soul upgrades and rebirths as well. Each one gives a permanent ×3 damage, ×1.5 HP and ×2 souls, stacking forever.</p>
+          <p class="dim">Super rebirths ${sv.supers || 0} · needs ${SUPER_REBIRTHS} rebirths (you have ${sv.rebirths || 0})</p></div>
+        <button class="btn ink big" data-act="rsuper" ${cores ? '' : 'disabled'}>${cores ? `Super rebirth for ${fmt(cores)} cores` : `${SUPER_REBIRTHS} rebirths needed`}</button>
+      </div>
+      <div class="rgrid">${CORE_UPS.map(u => upRow('core', u)).join('')}</div>`;
+    open('rebirth', `<div class="panel xwide hades rebirth">
+      <div class="mhead between"><div><h2>Rebirth</h2><p>Your power outside the mountain: damage ×${fmt(Meta.dmgMult())}, HP ×${fmt(Meta.hpMult())}, ore ×${fmt(Meta.oreMult())}, cinders ×${fmt(Meta.cinderMult())}${Meta.waveSkip() ? `, start at wave ${1 + Meta.waveSkip()}` : ''}.</p></div><button class="btn ghost" data-act="rback">Back</button></div>
+      <div class="ftabs"><button class="ftab ${tab === 'soul' ? 'on' : ''}" data-act="rtab" data-t="soul">Rebirth</button><button class="ftab ${tab === 'core' ? 'on' : ''}" data-act="rtab" data-t="core">Super rebirth ${sv.supers || Meta.canSuper() ? '' : '<span class="dim">locked</span>'}</button></div>
+      ${body}
+    </div>`, e => { if (e.code === 'Escape') actions.rback(); return true; }, 'modal dim');
+    actions.rtab = ds => openRebirth(ds.t);
+    actions.rbuy = ds => { if (Meta.buy(ds.k, ds.id)) { Sfx.rankUp ? Sfx.rankUp() : Sfx.pick(); } else Sfx.deny(); openRebirth(tab); };
+    actions.rgo = () => { const g = Meta.rebirth(); if (g) { Sfx.levelUp && Sfx.levelUp(); toast(`Reborn. +${fmt(g)} souls`, '#ff9f43'); } openRebirth('soul'); };
+    actions.rsuper = () => { const g = Meta.superRebirth(); if (g) { Sfx.levelUp && Sfx.levelUp(); toast(`Super rebirth. +${fmt(g)} cores`, '#7df9ff'); } openRebirth('core'); };
+    actions.rback = () => { close(); title(); };
+  }
+
+  // ---------- feats ----------
+  function openFeats(filter) {
+    const sv = G.save, got = sv.feats || {};
+    const groups = {};
+    for (const f of FEATS) (groups[f.group || 'Feats'] = groups[f.group || 'Feats'] || []).push(f);
+    const names = Object.keys(groups);
+    const cur = filter && groups[filter] ? filter : names[0];
+    const done = FEATS.filter(f => got[f.id]).length;
+    const tabs = names.map(n => `<button class="ftab ${n === cur ? 'on' : ''}" data-act="ftab" data-g="${n}">${n} <span class="dim">${groups[n].filter(f => got[f.id]).length}/${groups[n].length}</span></button>`).join('');
+    const rows = (groups[cur] || []).map(f => `<div class="feat ${got[f.id] ? 'got' : ''}"><b>${f.name}</b><span>${f.text}</span><em>${got[f.id] ? 'Done' : '+' + (f.reward || 0)}</em></div>`).join('');
+    open('feats', `<div class="panel xwide hades feats">
+      <div class="mhead between"><div><h2>Feats</h2><p>${done} of ${FEATS.length} done. Each pays cinders once, at the end of the run that earns it.</p></div><button class="btn ghost" data-act="fBack">Back</button></div>
+      <div class="ftabs">${tabs}</div>
+      <div class="flist">${rows || '<p class="dim">No feats yet.</p>'}</div>
+    </div>`, e => { if (e.code === 'Escape') actions.fBack(); return true; }, 'modal dim');
+    actions.ftab = ds => openFeats(ds.g);
+    actions.fBack = () => { close(); title(); };
+  }
+
   async function openBoard(by) {
     by = by || 'peak';
     const shell = rows => open('board', `<div class="panel hades board">

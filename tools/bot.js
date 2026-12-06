@@ -14,8 +14,9 @@ const Bot = {
       case 'keys': return click('.card[data-act="pickKey"]');
       case 'boons': return click('[data-act="pickBoon"]');
       case 'polish': return click('[data-act="pickPolish"]');
-      case 'crate': return click('.card[data-act="crateTake"]') || click('[data-act="crateSkip"]');
+      case 'crate': { click('.card[data-act="crateTake"]'); if (G.modal === 'crate') click('[data-act="crateSkip"]'); return true; }
       case 'victory': return click('[data-act="deeper"]');
+      case 'cart': Bot.shop(); return click('[data-act="cartNext"]');
       default: UI.close(); return true;
     }
   },
@@ -48,6 +49,7 @@ const Bot = {
       const rw = G.pickups.find(k => k.kind === 'reward');
       if (rw) { steer(rw.x, rw.y); return; }
       if (!Bot._shopped) { Bot._shopped = true; Bot.shop(); }
+      if (G.room.doorsOpen && !G.modal && typeof openWaveShop !== 'undefined') { openWaveShop(); return; }
       if (G.room.doorsOpen && G.room.doors.length) { const d = G.room.doors[0]; if (Math.hypot(p.x - d.x, p.y - d.y) > 120) { p.x = d.x; p.y = d.y + 60; } steer(d.x, d.y - 60); }
       return;
     }

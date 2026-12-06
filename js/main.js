@@ -31,9 +31,12 @@ const DEV_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
       case 'Tab': case 'KeyI': if (G.phase !== 'dying') UI.openInventory(); break;
       case 'KeyE': {
         const R = G.room, p = G.player;
-        if (R.broker && G.phase === 'cleared' && Math.hypot(p.x - R.broker.x, p.y - R.broker.y) < 130) UI.openCart();
+        if (Sys.nearShrine()) Sys.useShrine();
+        else if (openWaveShop()) { }
+        else if (R.broker && G.phase === 'cleared' && Math.hypot(p.x - R.broker.x, p.y - R.broker.y) < 130) UI.openCart();
         break;
       }
+      case 'Enter': case 'NumpadEnter': openWaveShop(); break;
       case 'KeyM': G.save.sound = !G.save.sound; Sfx.setSound(G.save.sound); writeSave(); UI.toast(G.save.sound ? 'Sound on' : 'Sound off'); break;
       case 'Backquote': if (!DEV_HOST) break; G.dev = !G.dev; UI.toast(G.dev ? 'Dev keys: N skip room, O ore, G god' : 'Dev off'); break;
       case 'KeyN': if (G.dev) { G.spawns = []; if (G.room.waves.length) G.room.waveIdx = G.room.waves.length - 1; for (const en of G.enemies.slice()) if (!en.dead) { en.hp = 0; killEnemy(en, 'blast'); } } break;
@@ -51,8 +54,8 @@ const DEV_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
     wake();
     In.mx = e.clientX; In.my = e.clientY; In.mouseActive = true;
     if (G.modal || G.state !== 'run') return;
-    if (e.button === 0) { In.lmb = true; In.press('strike'); }
-    if (e.button === 2) { In.rmb = true; In.press('shatter'); }
+    if (e.button === 0) { In.lmb = true; In.press('shatter'); }
+    if (e.button === 2) { In.rmb = true; In.press('dash'); }
   });
   window.addEventListener('mouseup', e => { if (e.button === 0) In.lmb = false; if (e.button === 2) In.rmb = false; });
   window.addEventListener('contextmenu', e => e.preventDefault());

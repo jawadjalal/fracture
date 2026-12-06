@@ -212,9 +212,14 @@ const FORGE = [
   { id: 'swift',    name: 'Swift',    icon: 'volley',  cost: 12,  growth: 1.6, max: 20,  line: 'Volley fires 8% faster' },
   { id: 'hide',     name: 'Hide',     icon: 'heart',   cost: 10,  growth: 1.6, max: 25,  line: '+12 max HP, heals 12' },
   { id: 'depth',    name: 'Depth',    icon: 'void',    cost: 150, growth: 14,  max: 6,   line: 'Shards split one more time' },
+  { id: 'vault',    name: 'Vault',    icon: 'ore',     cost: 20,  growth: 2.1, max: 15,  line: '+2% interest on unspent ore after every wave, and a higher cap' },
+  { id: 'charm',    name: 'Charm',    icon: 'crystal', cost: 14,  growth: 1.75, max: 40, line: '+4 Luck' },
+  { id: 'haggle',   name: 'Haggle',   icon: 'shop',    cost: 25,  growth: 2.4, max: 10,  line: 'Shop prices 5% lower' },
+  { id: 'crucible', name: 'Crucible', icon: 'shop',    cost: 120, growth: 9,   max: 2,   line: 'One more offer in every shop' },
+  { id: 'bounty',   name: 'Bounty',   icon: 'boss',    cost: 18,  growth: 2,   max: 20,  line: 'Kills give 6% more ore. Elites drop chests more often' },
 ];
 const FORGE_BY_ID = Object.fromEntries(FORGE.map(f => [f.id, f]));
-const forgeCost = (f, lvl) => f.cost * Math.pow(f.growth, lvl) * (1 + 0.4 * pact('purse'));
+const forgeCost = (f, lvl) => f.cost * Math.pow(f.growth, lvl) * (1 + 0.4 * pact('purse')) * (1 + (G.run ? gloomFx().price : 0)) * (typeof Forge2 !== 'undefined' ? Forge2.costMult(f) : 1);
 
 // ---------- Lodestone: permanent upgrades bought with cinders, in three rings ----------
 const LODE_RINGS = [{ name: 'Outer ring', need: 0 }, { name: 'Middle ring', need: 60 }, { name: 'Inner ring', need: 220 }];
@@ -244,15 +249,29 @@ const TOOLS = [];
 const CHARACTERS = [];
 const ENEMY_AI = {};
 const ITEM_TIER = [
-  { name: 'Common', color: '#c9cfdb', price: 14 },
-  { name: 'Rare', color: '#5aa7ff', price: 30 },
-  { name: 'Epic', color: '#c77dff', price: 60 },
-  { name: 'Legendary', color: '#ffb52e', price: 110 },
+  { name: 'Common',     color: '#c9cfdb', price: 14 },
+  { name: 'Rare',       color: '#5aa7ff', price: 30 },
+  { name: 'Epic',       color: '#c77dff', price: 60 },
+  { name: 'Legendary',  color: '#ffb52e', price: 110 },
+  { name: 'Mythic',     color: '#ff4d6d', price: 200 },
+  { name: 'Exalted',    color: '#ffe066', price: 360 },
+  { name: 'Celestial',  color: '#7df9ff', price: 640 },
+  { name: 'Primordial', color: '#66ff8a', price: 1150 },
+  { name: 'Fractured',  color: '#ff5cf2', price: 2100 },
+  { name: 'Absolute',   color: '#ffffff', price: 4000 },
 ];
-// tier odds from room and luck: [common, rare, epic, legendary]
-function tierWeights(n, luck) {
-  const L = 1 + Math.max(-0.9, luck / 100);
-  return [Math.max(10, 70 - n * 2.2), (22 + n * 0.9) * L, (6 + n * 0.55) * L * L, (1 + n * 0.3) * L * L * L];
+const TIER_IDX = ITEM_TIER.map((_, i) => i);
+// above legendary: [base weight, growth per room]. Luck and chests push these hardest.
+const HIGH_TIER = [[0.35, 0.07], [0.09, 0.028], [0.025, 0.013], [0.007, 0.0065], [0.0015, 0.0032], [0.0003, 0.0016]];
+// tier odds from room, luck and an optional boost (chests, shrines): one weight per ITEM_TIER
+function tierWeights(n, luck, boost) {
+  const L = 1 + Math.max(-0.9, luck / 100), B = boost || 1;
+  const w = [Math.max(10, 70 - n * 2.2) / B, (22 + n * 0.9) * L, (6 + n * 0.55) * L * L * Math.sqrt(B), (1 + n * 0.3) * L * L * L * B];
+  for (let i = 0; i < HIGH_TIER.length; i++) {
+    const [a, g] = HIGH_TIER[i];
+    w.push((a + g * Math.max(0, n - 3)) * Math.pow(L, 3 + i * 0.5) * Math.pow(B, 1.2 + i * 0.35));
+  }
+  return w;
 }
 
 // ---------- level-up cards (Brotato's stat picks) ----------
@@ -312,6 +331,44 @@ const PACTS = [
 ];
 function pact(id) { return (G.run && G.run.pacts && G.run.pacts[id]) || 0; }
 function heatOf(pacts) { let h = 0; for (const p of PACTS) h += (pacts[p.id] || 0) * p.heat; return h; }
+
+// ---------- gloom: difficulty levels, cumulative (Brotato danger, Hades heat) ----------
+// Beat the second boss at Gloom N to unlock Gloom N+1. Each level stacks on all the ones below it.
+const GLOOM = [
+  { name: 'Lantern-lit', line: 'The mountain as it is.', fx: {} },
+  { name: 'Dim',         line: 'Enemies have +25% HP.', fx: { hp: 0.25 } },
+  { name: 'Murk',        line: 'Enemies deal +20% damage.', fx: { dmg: 0.2 } },
+  { name: 'Shade',       line: 'Elites appear from room 1 and 6% more often.', fx: { elite: 0.06, earlyElite: 1 } },
+  { name: 'Dusk',        line: 'Bosses have +50% HP.', fx: { boss: 0.5 } },
+  { name: 'Gloom',       line: 'All healing is 30% weaker.', fx: { heal: 0.3 } },
+  { name: 'Deep gloom',  line: 'Enemies move 12% faster.', fx: { speed: 0.12 } },
+  { name: 'Lightless',   line: 'The dark closes in. Your light shrinks.', fx: { dark: 1 } },
+  { name: 'Hollow',      line: '25% more enemies in every wave.', fx: { count: 0.25 } },
+  { name: 'Abyssal',     line: 'Enemies have a further +40% HP.', fx: { hp: 0.4 } },
+  { name: 'Black',       line: 'Forge and cart prices +30%.', fx: { price: 0.3 } },
+  { name: 'Starless',    line: 'Enemies deal a further +30% damage. Darker still.', fx: { dmg: 0.3, dark: 1 } },
+  { name: 'The pit',     line: 'Bosses have a further +100% HP. Elites 8% more often.', fx: { boss: 1, elite: 0.08 } },
+];
+const GLOOM_MAX = GLOOM.length - 1;
+let _gloomCache = { lvl: -1, fx: null };
+function gloomFx(lvl) {
+  if (lvl == null) lvl = (G.run && G.run.gloom) || 0;
+  if (_gloomCache.lvl === lvl) return _gloomCache.fx;
+  const fx = { hp: 0, dmg: 0, elite: 0, earlyElite: 0, boss: 0, heal: 0, speed: 0, dark: 0, count: 0, price: 0 };
+  for (let i = 1; i <= Math.min(lvl, GLOOM_MAX); i++) for (const k in GLOOM[i].fx) fx[k] += GLOOM[i].fx[k];
+  _gloomCache = { lvl, fx };
+  return fx;
+}
+function gloomLines(lvl) { const out = []; for (let i = 1; i <= lvl; i++) out.push(GLOOM[i].line); return out; }
+
+// ---------- delver levels: every run feeds the delver you played ----------
+function charLevel(xp) { return Math.min(30, Math.floor(Math.sqrt((xp || 0) / 40))); }
+function charLevelXp(l) { return 40 * l * l; }
+// each delver level: +1% damage and +2 max HP for that delver; every 5th: +1 luck and +1 harvest
+function charLevelStats(l) { return { dmg: l, maxHp: 2 * l, luck: Math.floor(l / 5), harvest: Math.floor(l / 5) }; }
+
+// ---------- feats: one-off goals with cinder rewards (content in js/content/feats.js) ----------
+const FEATS = [];
 
 // ---------- vein mastery (permanent) ----------
 const MASTERY_STEPS = [8, 24, 50, 90, 150, 230, 340, 480, 660, 900];

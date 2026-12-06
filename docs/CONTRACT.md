@@ -40,6 +40,14 @@ API.label(x, y, text, color)
 API.light(x, y, radius, color, intensity)   call from draw code only: adds a light for this frame
 API.sfx(name)              'hit' | 'shard' | 'zap' | 'blast' | 'kill' | 'pick' | 'coin' | 'freeze' | 'volley'
 API.rand(a, b)   API.pick(arr)   API.TAU
+API.oreHeld()              -> unspent ore right now
+API.addOre(v)              -> add ore directly (v is a raw amount; scale it with API.oreScale())
+API.spendOre(v)            -> true if paid
+API.oreScale()             -> how much ore is worth at this wave (multiply flat ore by this)
+API.luck()                 -> the Luck stat
+API.chance(p)              -> a roll at probability p, improved by Luck (Luck 100 doubles it)
+API.dropChest(x, y, tier)  -> drop a chest (0 wooden, 1 gilded, 2 mythic, 3 fractured)
+API.wave()                 -> current wave number
 ```
 
 Damage is always `API.base() × something`. `API.damage` then applies every multiplier the player has (Forge, stats, boons, keystones), which is what grows with the run. Never use flat damage numbers, and never multiply by your own copy of those multipliers.
