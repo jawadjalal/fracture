@@ -39,3 +39,18 @@ function numColor(n) {
   for (const [lim, c] of NUM_TIERS) if (n < lim) return c;
   return '#ffffff';
 }
+
+// Numbers past 1e308: a value v in "units" of 10^e (a run's magnitude). fmtE(v, e) shows v × 10^e.
+function fmtE(v, e) {
+  if (!e || v !== v || v <= 0 || !isFinite(v)) return fmt(v);
+  const L = Math.log10(v) + e;
+  if (L < 300) return fmt(Math.pow(10, L));
+  const i = Math.floor(L / 3), s = numSuffix(i);
+  if (s === null) { const ex = Math.floor(L); return (Math.pow(10, L - ex)).toFixed(2) + 'e' + (ex >= 1e6 ? fmt(ex) : ex.toLocaleString('en-US')); }
+  const x = Math.pow(10, L - 3 * i);
+  return (x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : String(Math.floor(x))) + s;
+}
+// a run value (ore, damage, HP, prices) shown at its true size
+function fmtU(v) { return fmtE(v, typeof G !== 'undefined' && G.run ? G.run.mag || 0 : 0); }
+// a number given by its log10, for meta stats that pass 1e308
+function fmtL(L) { return L < 300 ? fmt(Math.pow(10, L)) : fmtE(1, L); }

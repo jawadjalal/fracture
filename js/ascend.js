@@ -79,7 +79,7 @@ for (const u of CORE_UPS) CORE_BY_ID[u.id] = u;
 for (const u of KILN) { const c = u.cost; u.cost = l => Math.ceil(c(l) * Math.max(0.1, Math.pow(0.95, Meta.su('kilnkeep')))); }
 
 const _aCinder = Meta.cinderMult.bind(Meta);
-Meta.cinderMult = function () { return _aCinder() * Math.pow(1.15, Kiln.lv('bellows')) * Math.pow(1.5, this.su('kindler')) * Math.pow(4, this.cu('kilnfire')); };
+Meta.cinderMult = function () { return Math.min(1e300, _aCinder() * Math.pow(1.15, Kiln.lv('bellows')) * Math.pow(1.5, this.su('kindler')) * Math.pow(4, this.cu('kilnfire'))); };
 const _aSoulMult = Meta.soulMult.bind(Meta);
 Meta.soulMult = function () { return _aSoulMult() * Math.pow(1.1, Kiln.lv('reliquary')) * Math.pow(1.2, this.su('reaper')) * Math.pow(3, this.cu('soulstorm')); };
 const _aOre = Meta.oreMult.bind(Meta);
@@ -96,7 +96,7 @@ const _aApply = Meta.apply.bind(Meta);
 Meta.apply = function (s) {
   _aApply(s);
   const L = id => Kiln.lv(id);
-  s.dmgMult *= Math.pow(1.12, L('hearth')) * Math.pow(5, this.cu('starfall'));
+  s.dmgLog = (s.dmgLog || 0) + L('hearth') * Math.log10(1.12) + this.cu('starfall') * Math.log10(5);
   s.maxHp *= (1 + 0.08 * L('anvil')) * Math.pow(1.6, this.cu('bulwark'));
   s.oreMult *= 1; // purse is in Meta.oreMult
   s.luck = (s.luck || 0) + 3 * L('clover');

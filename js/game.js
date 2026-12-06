@@ -40,7 +40,7 @@ function sanitiseSave(raw) {
   d.meta = map(raw.meta, 50); d.mastery = map(raw.mastery); d.pacts = map(raw.pacts, 5); d.charWins = map(raw.charWins); d.seen = map(raw.seen);
   d.gloomMax = Math.floor(num(raw.gloomMax, GLOOM_MAX)); d.gloom = Math.min(d.gloomMax, Math.floor(num(raw.gloom, GLOOM_MAX)));
   d.charGloom = map(raw.charGloom, GLOOM_MAX); d.charXp = map(raw.charXp); d.feats = map(raw.feats, 1); d.runsAt = map(raw.runsAt);
-  for (const k of ['souls', 'cores', 'rebirths', 'supers', 'cindersSince', 'soulsSince', 'bestSince']) d[k] = num(raw[k]);
+  for (const k of ['souls', 'cores', 'rebirths', 'supers', 'cindersSince', 'soulsSince', 'bestSince', 'peakLog']) d[k] = num(raw[k]);
   d.soulUps = map(raw.soulUps, 1e9); d.coreUps = map(raw.coreUps, 1e9); d.kiln = map(raw.kiln, 1e9);
   d.artifacts = map(raw.artifacts, 5); d.bestiary = map(raw.bestiary);
   d.artEquip = Array.isArray(raw.artEquip) ? raw.artEquip.filter(x => typeof x === 'string' && /^[a-z0-9_]{1,40}$/.test(x)).slice(0, 6) : [];
@@ -162,9 +162,12 @@ function recompute() {
   s.elemMult = Math.max(0.1, 1 + P.elemental / 100);
   s.burnMult *= s.elemMult; s.chainMult *= s.elemMult;
   const f = r.forge;
-  track('Forge', () => { s.dmgMult *= Math.pow(1.25, f.edge || 0); });
-  s.temper = Math.pow(1.25, f.temper || 0) * Math.max(0, 1 + P.melee / 100);
-  s.splinter = Math.pow(1.25, f.splinter || 0) * Math.max(0.1, 1 + P.shard / 100);
+  // Forge damage rows grow in log10 (s.dmgLog) so thousands of levels never overflow;
+  // Temper and Splinter keep their own multiplier up to 1e60, the rest joins all damage
+  const LG = Math.log10(1.25), tl = (f.temper || 0) * LG, sl = (f.splinter || 0) * LG;
+  track('Forge', () => { s.dmgLog = (s.dmgLog || 0) + (f.edge || 0) * LG + Math.max(0, tl - 60) + Math.max(0, sl - 60); });
+  s.temper = Math.pow(10, Math.min(60, tl)) * Math.max(0, 1 + P.melee / 100);
+  s.splinter = Math.pow(10, Math.min(60, sl)) * Math.max(0.1, 1 + P.shard / 100);
   s.volleyInterval *= Math.pow(0.92, f.swift || 0);
   s.oreMult *= Math.pow(1.15, f.vein || 0);
   s.maxHp += 12 * (f.hide || 0);
@@ -234,7 +237,7 @@ function endRun(victory) {
   const r = G.run, sv = G.save;
   const cleared = Math.max(0, r.room - 1 + (victory ? 1 : 0));
   const heatMult = (1 + 0.12 * r.heat) * (1 + 0.25 * (r.gloom || 0));
-  const cinders = Math.floor((cleared * 2.5 + r.bosses * 15 + Math.max(0, Math.log10(Math.max(1, r.peak)) - 1) * 1.5 + (victory || r.won ? 30 : 0)) * heatMult);
+  const cinders = Math.floor((cleared * 2.5 + r.bosses * 15 + Math.max(0, Math.log10(Math.max(1, r.peak)) + (r.mag || 0) - 1) * 1.5 + (victory || r.won ? 30 : 0)) * heatMult);
   const cMul = typeof Meta !== 'undefined' ? Meta.cinderMult() : 1;
   const cindersOut = Math.floor(cinders * cMul);
   sv.cinders += cindersOut; sv.runs++;
@@ -1729,7 +1732,7 @@ function spawnText(x, y, val, crit, src) {
   const mag = Math.log10(Math.max(1, val));
   const big = src === 'strike' || src === 'shatter';
   const size = (big ? 20 : 15) + Math.min(18, mag * 1.1) + (crit ? 7 : 0);
-  G.texts.push({ x: x + rand(-10, 10), y, vy: big ? -110 : -80, t: 0, life: big ? 0.95 : 0.75, str: fmt(val) + (crit ? '!' : ''), size, color: numColor(val), crit });
+  G.texts.push({ x: x + rand(-10, 10), y, vy: big ? -110 : -80, t: 0, life: big ? 0.95 : 0.75, str: fmtU(val) + (crit ? '!' : ''), size, color: numColor(val), crit });
 }
 function floatLabel(x, y, str, color, size) {
   G.texts.push({ x, y, vy: -50, t: 0, life: 1.3, str, size: size || 16, color, label: true });

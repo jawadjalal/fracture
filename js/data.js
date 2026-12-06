@@ -230,7 +230,8 @@ const FORGE = [
   { id: 'bounty',   name: 'Bounty',   icon: 'boss',    cost: 18,  growth: 2,   max: Infinity,  line: 'Kills give 6% more ore. Elites drop chests more often' },
 ];
 const FORGE_BY_ID = Object.fromEntries(FORGE.map(f => [f.id, f]));
-const forgeCost = (f, lvl) => f.cost * Math.pow(f.growth, lvl) * (1 + 0.4 * pact('purse')) * (1 + (G.run ? gloomFx().price : 0)) * (typeof Forge2 !== 'undefined' ? Forge2.costMult(f) : 1);
+// costs live in log10 and in the run's units (10^mag), so level 5,000 is still a real number
+const forgeCost = (f, lvl) => Math.min(1e300, Math.pow(10, Math.log10(f.cost) + lvl * Math.log10(f.growth) - (G.run && G.run.mag || 0))) * (1 + 0.4 * pact('purse')) * (1 + (G.run ? gloomFx().price : 0)) * (typeof Forge2 !== 'undefined' ? Forge2.costMult(f) : 1);
 
 // ---------- Lodestone: permanent upgrades bought with cinders, in three rings ----------
 const LODE_RINGS = [{ name: 'Outer ring', need: 0 }, { name: 'Middle ring', need: 60 }, { name: 'Inner ring', need: 220 }];

@@ -37,10 +37,10 @@ const Loot = {
     for (let k = 0; k < n * 4 && donors.length < n; k++) { const d = pickR(base); if (d && !donors.includes(d)) donors.push(d); }
     const mult = Math.pow(1.45, Math.max(0, tier - 10)) * (1.2 + rnd() * 0.6);
     const stats = {};
-    // damage-type stats scale freely; capped-feeling stats (HP, crit, dodge, luck, speed...) grow gently
+    // damage stats scale steeply; everything else (HP, XP, ore, luck, speed...) grows gently
     const gentle = Math.min(12, 1 + 0.12 * Math.max(0, tier - 10));
-    const GENTLE = { maxHp: 1, regen: 1, lifesteal: 1, atkSpeed: 1, crit: 1, range: 1, armor: 1, dodge: 1, speed: 1, luck: 1 };
-    for (const d of donors) for (const k in (d.stats || {})) if (d.stats[k] > 0) stats[k] = (stats[k] || 0) + d.stats[k] * (GENTLE[k] ? gentle : mult);
+    const STEEP = { dmg: 1, melee: 1, shard: 1, elemental: 1, critDmg: 1 };
+    for (const d of donors) for (const k in (d.stats || {})) if (d.stats[k] > 0) stats[k] = (stats[k] || 0) + d.stats[k] * (STEEP[k] ? mult : gentle);
     for (const k in stats) stats[k] = Math.round(stats[k] * 10) / 10;
     const hooks = {};
     for (const d of donors) for (const h in (d.hooks || {})) {

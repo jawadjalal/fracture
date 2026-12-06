@@ -34,14 +34,16 @@ const Meta = {
   cu(id) { return (this.sv().coreUps || {})[id] || 0; },
   // passive power from the loops themselves
   rebirthDmg() { const s = this.sv(); return Math.pow(1.25, s.rebirths || 0) * Math.pow(3, s.supers || 0); },
-  dmgMult() { return this.rebirthDmg() * Math.pow(1.5, this.su('wrath')) * Math.pow(3, this.cu('shatterpoint')); },
+  // damage from the loops in log10: it can pass 1e308
+  dmgLog() { const s = this.sv(); return (s.rebirths || 0) * Math.log10(1.25) + (s.supers || 0) * Math.log10(3) + this.su('wrath') * Math.log10(1.5) + this.cu('shatterpoint') * Math.log10(3); },
+  dmgMult() { return Math.pow(10, Math.min(300, this.dmgLog())); },
   hpMult() { return (1 + 0.15 * this.su('vigor')) * Math.pow(2, this.cu('colossus')) * Math.pow(1.5, this.sv().supers || 0); },
   oreMult() { const s = this.sv(); return Math.pow(1.15, s.rebirths || 0) * Math.pow(1.3, this.su('greed')) * Math.pow(3, this.cu('golden')); },
   cinderMult() { const s = this.sv(); return Math.pow(1.1, s.rebirths || 0) * Math.pow(1.25, this.su('ember')) * Math.pow(3, this.cu('golden')); },
   soulMult() { return Math.pow(2, this.cu('soulforge')) * Math.pow(2, this.sv().supers || 0); },
   waveSkip() { return 2 * this.su('headstart') + 10 * this.cu('deepstart'); },
   apply(s) {
-    s.dmgMult *= this.dmgMult();
+    s.dmgLog = (s.dmgLog || 0) + this.dmgLog();
     s.maxHp *= this.hpMult();
     s.oreMult *= this.oreMult();
     s.luck = (s.luck || 0) + 5 * this.su('fortune');

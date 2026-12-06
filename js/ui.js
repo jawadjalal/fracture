@@ -84,13 +84,13 @@ const UI = (() => {
     else if (G.phase === 'intro') wp = 0;
     set('wp', Math.round(wp * 100), v => { el.waveFill.style.width = v + '%'; });
     oreShown = oreShown < r.ore ? Math.min(r.ore, oreShown + Math.max(1, (r.ore - oreShown) * 0.25)) : r.ore;
-    set('ore', fmt(oreShown), v => { el.oreVal.textContent = v; });
-    set('peak', fmt(r.peak), v => { el.peakVal.textContent = v; el.peakVal.style.color = numColor(r.peak); });
+    set('ore', fmtU(oreShown), v => { el.oreVal.textContent = v; });
+    set('peak', fmtU(r.peak), v => { el.peakVal.textContent = v; el.peakVal.style.color = numColor(r.peak); });
     // boss
     if (R.bossEnt && !R.bossEnt.dead) {
       const b = R.bossEnt;
       set('bf', (b.hp / b.maxHp).toFixed(4), v => { el.bossFill.style.width = Math.max(0, v * 100) + '%'; });
-      set('bh', fmt(Math.max(0, b.hp)), v => { el.bossHp.textContent = v; });
+      set('bh', fmtU(Math.max(0, b.hp)), v => { el.bossHp.textContent = v; });
     }
     // slots
     const sig = ['strike', 'shatter', 'dash', 'volley'].map(k => r.boons[k] ? r.boons[k].id + r.boons[k].level : '-').join() + '|' + r.passives.map(b => b.id + b.level).join();
@@ -248,13 +248,13 @@ const UI = (() => {
           <div class="ic">${svgIcon(f.icon, '#e9ecf2', 26)}</div>
           <div class="tx"><div class="nm">${f.name} <span class="lvl">Lv ${l}</span></div><div class="ds">${f.line}</div></div>
           <div class="eff">${forgeEffect(f, l)}</div>
-          <div class="cost">${maxed ? '<span class="dim">Max</span>' : `<span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmt(cost)}</span>`}</div>
+          <div class="cost">${maxed ? '<span class="dim">Max</span>' : `<span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmtU(cost)}</span>`}</div>
           <div class="key">${i + 1}</div>
         </div>`;
       }).join('');
       open('forge', `<div class="panel wide">
         <div class="mhead between"><div class="hl">${svgIcon('strike', '#f2c14e', 40)}<div><h2>The Forge</h2><p>Every level multiplies. Costs climb fast; ore climbs faster, if you keep going deeper.</p></div></div>
-          <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmt(r.ore)}</span></div></div>
+          <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmtU(r.ore)}</span></div></div>
         ${schemHtml()}
         <div class="rows">${rows}</div>
         <div class="mfoot"><button class="btn ink" data-act="spreadAll">Spread across everything</button><button class="btn ghost" data-act="maxAll">Damage only</button><span class="fqty">${[1, 10, 100, 1e6].map(q => `<button class="${(G.save.forgeQty || 1) === q ? 'on' : ''}" data-act="fqty" data-q="${q}">${q === 1e6 ? 'Max' : '×' + q}</button>`).join('')}</span><span class="dim">${Forge2.interestRate() ? `Interest after this wave: +${fmt(Forge2.interest())}` : 'Vault pays interest on unspent ore'}</span><span class="hint">Shift-click buys max · F or Esc</span></div>
@@ -325,12 +325,12 @@ const UI = (() => {
         } else if (it.kind === 'mend') body = `<div class="ic">${svgIcon('heart', '#ff4d5e', 30)}</div><div class="tx"><div class="nm">Mend</div><div class="ds">Heal 50% of max HP.</div></div>`;
         else body = `<div class="ic">${svgIcon('polish', '#dfeaff', 30)}</div><div class="tx"><div class="nm">Polish</div><div class="ds">Raise a boon of your choice one level.</div></div>`;
         return `<div class="row shop ${can ? 'can' : ''} ${it.sold ? 'sold' : ''}" data-act="shopBuy" data-i="${i}">${body}
-          <div class="cost">${it.sold ? '<span class="dim">Sold</span>' : `<span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmt(it.price)}</span>`}</div>
+          <div class="cost">${it.sold ? '<span class="dim">Sold</span>' : `<span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmtU(it.price)}</span>`}</div>
           <div class="key">${i + 1}</div></div>`;
       }).join('');
       open('shop', `<div class="panel wide">
         <div class="mhead between"><div class="hl">${svgIcon('shop', '#9be37a', 40)}<div><h2 style="color:#9be37a">The Broker</h2><p>Everything has a price. Ore spent here is ore the Forge never sees.</p></div></div>
-          <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmt(r.ore)}</span></div></div>
+          <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmtU(r.ore)}</span></div></div>
         <div class="rows">${rows}</div>
         <div class="mfoot"><button class="btn ghost" data-act="shopForge">Open the Forge</button><span class="hint">Esc to leave</span></div>
       </div>`, e => {
@@ -408,12 +408,12 @@ const UI = (() => {
     open('over', `<div class="over">
       <h1>${title}</h1>
       <p class="line">${line}</p>
-      <div class="peak"><span>Peak hit</span><b style="color:${numColor(o.peak)}">${fmt(o.peak)}</b></div>
+      <div class="peak"><span>Peak hit</span><b style="color:${numColor(o.peak)}">${fmtU(o.peak)}</b></div>
       <div class="ostats">
         <div><span>Rooms cleared</span><b>${o.cleared}</b></div>
         <div><span>Bosses</span><b>${o.bosses}</b></div>
         <div><span>Kills</span><b>${o.kills}</b></div>
-        <div><span>Total damage</span><b>${fmt(o.total)}</b></div>
+        <div><span>Total damage</span><b>${fmtU(o.total)}</b></div>
         <div><span>Time</span><b>${fmtTime(o.time)}</b></div>
       </div>
       <div class="cinders">+${o.cinders} cinders${o.gloom ? ` <span class="gtag">Gloom ${o.gloom}</span>` : ''} <span class="dim">· ${G.save.cinders} banked</span></div>
@@ -434,7 +434,7 @@ const UI = (() => {
     open('victory', `<div class="over">
       <h1 style="color:#ff3e5e">The Core is broken</h1>
       <p class="line">Room 25 cleared. The mountain goes deeper, and so do the numbers. Enemies grow faster down there.</p>
-      <div class="peak"><span>Peak hit so far</span><b style="color:${numColor(G.run.peak)}">${fmt(G.run.peak)}</b></div>
+      <div class="peak"><span>Peak hit so far</span><b style="color:${numColor(G.run.peak)}">${fmtU(G.run.peak)}</b></div>
       <div class="obtns"><button class="btn ink big" data-act="deeper">Go deeper</button><button class="btn ghost" data-act="surface">Surface with your cinders</button></div>
     </div>`, e => { if (e.code === 'Enter') { actions.deeper(); return true; } return true; }, 'full dim');
     actions.deeper = () => { close(); G.run.endless = true; UI.toast('Endless. Every room is deeper than the last.', '#ff3e5e'); openDoors(); };
@@ -486,7 +486,7 @@ const UI = (() => {
     showHud(false);
     Sfx.intensity(0.2);
     const sv = G.save;
-    const statLine = sv.runs ? `<p class="tstats">Deepest room <b>${sv.deepest}</b><span class="sep"></span>Peak hit <b style="color:${numColor(sv.peak)}">${fmt(sv.peak)}</b><span class="sep"></span>Runs <b>${sv.runs}</b>${sv.wins ? `<span class="sep"></span>Cores broken <b>${sv.wins}</b>` : ''}</p>` : '<p class="tstats">Hades-style rooms. Numbers that never stop climbing.</p>';
+    const statLine = sv.runs ? `<p class="tstats">Deepest room <b>${sv.deepest}</b><span class="sep"></span>Peak hit <b style="color:${numColor(sv.peak)}">${sv.peakLog > Math.log10(Math.max(1, sv.peak)) ? fmtL(sv.peakLog) : fmt(sv.peak)}</b><span class="sep"></span>Runs <b>${sv.runs}</b>${sv.wins ? `<span class="sep"></span>Cores broken <b>${sv.wins}</b>` : ''}</p>` : '<p class="tstats">Hades-style rooms. Numbers that never stop climbing.</p>';
     open('title', `<div class="title">
       <div class="wm" data-t="FRACTURE">FRACTURE</div>
       <p class="tag">Break the mountain. Break the numbers.</p>
@@ -550,7 +550,7 @@ const UI = (() => {
       ${it.text ? `<div class="cdesc">${it.text}</div>` : ''}
       ${extra.foot || ''}</div></div>`;
   }
-  function priceBtn(price, can) { return `<div class="cfoot"><span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmt(price)}</span></div>`; }
+  function priceBtn(price, can) { return `<div class="cfoot"><span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmtU(price)}</span></div>`; }
 
   // ---------- the Broker's cart ----------
   function openCart(opts) {
@@ -562,7 +562,7 @@ const UI = (() => {
       const cards = R.shopItems.map((o, i) => {
         const can = !o.sold && r.ore >= o.price && (o.kind !== 'tool' || canTakeTool(o.id, o.tier));
         const lock = `<button class="lock ${o.locked ? 'on' : ''}" data-act="lockOffer" data-i="${i}">${o.locked ? 'Locked' : 'Lock'}</button>`;
-        return offerCard(o, i, 'cartBuy', { foot: o.sold ? '<div class="cfoot"><span class="dim">Sold</span></div>' : `<div class="cfoot">${lock}<span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmt(o.price)}</span></div>` });
+        return offerCard(o, i, 'cartBuy', { foot: o.sold ? '<div class="cfoot"><span class="dim">Sold</span></div>' : `<div class="cfoot">${lock}<span class="btn ${can ? 'ink' : 'off'}">${svgIcon('ore', can ? '#0a0b0f' : '#6b7080', 14)} ${fmtU(o.price)}</span></div>` });
       }).join('');
       const rc = shopRerollCost();
       // equipped: six tool slots, the item pack, key stats and set progress
@@ -580,13 +580,13 @@ const UI = (() => {
       open('cart', `<div class="shopwrap">
         <div class="panel hades shopmain">
           <div class="mhead between"><div class="hl">${svgIcon('shop', '#9be37a', 36)}<div><h2 style="color:#9be37a">${between ? `Wave ${r.room} cleared` : "The Broker's cart"}</h2><p>Items stack. Two of the same tool and tier fuse. Lock what you want to keep.</p></div></div>
-            <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmt(r.ore)}</span></div></div>
+            <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmtU(r.ore)}</span></div></div>
           <div class="cards">${cards}</div>
           <div class="bulk"><button class="btn ink big" data-act="cartAll">Buy everything I can afford <span class="dim">B</span></button><span class="dim">Roll and buy</span>
             <select id="bulkTier">${ITEM_TIER.slice(0, 8).map((t, i) => `<option value="${i}" ${i === (G.save.bulkTier || 0) ? 'selected' : ''}>${i ? t.name + ' and up' : 'Any rarity'}</option>`).join('')}</select>
             <label class="bchk"><input type="checkbox" id="bulkTools" ${G.save.bulkTools === false ? '' : 'checked'}> tools</label>
             <button class="btn ghost" data-act="cartBulk" data-n="10">×10</button><button class="btn ghost" data-act="cartBulk" data-n="100">×100</button><button class="btn ghost" data-act="cartBulk" data-n="100000">Until broke</button></div>
-          <div class="mfoot"><button class="btn ghost" data-act="cartReroll">Reroll ${svgIcon('ore', '#f2c14e', 13)} ${fmt(rc)}</button><button class="btn ghost" data-act="cartForge">Forge <span class="dim">F</span></button><span class="fqty" title="Copies bought per click">${[1, 10, 100, 1e6].map(q => `<button class="${(G.save.shopQty || 1) === q ? 'on' : ''}" data-act="sqty" data-q="${q}">${q === 1e6 ? 'Max' : '×' + q}</button>`).join('')}</span><span class="hint">1 to ${R.shopItems.length} buy · X cycles amount · R reroll · Tab inventory</span>${between ? `<button class="btn ink big" data-act="cartNext">Wave ${r.room + 1} <span class="dim">Enter</span></button>` : ''}</div>
+          <div class="mfoot"><button class="btn ghost" data-act="cartReroll">Reroll ${svgIcon('ore', '#f2c14e', 13)} ${fmtU(rc)}</button><button class="btn ghost" data-act="cartForge">Forge <span class="dim">F</span></button><span class="fqty" title="Copies bought per click">${[1, 10, 100, 1e6].map(q => `<button class="${(G.save.shopQty || 1) === q ? 'on' : ''}" data-act="sqty" data-q="${q}">${q === 1e6 ? 'Max' : '×' + q}</button>`).join('')}</span><span class="hint">1 to ${R.shopItems.length} buy · X cycles amount · R reroll · Tab inventory</span>${between ? `<button class="btn ink big" data-act="cartNext">Wave ${r.room + 1} <span class="dim">Enter</span></button>` : ''}</div>
         </div>
         <aside class="panel hades shopside">
           <div class="sidecta">
@@ -632,7 +632,7 @@ const UI = (() => {
       }
       if (G.batch) { G.batch = false; recompute(); }
       if (!got) { toast('You already own the most of that', '#ff7d8a'); Sfx.deny(); return; }
-      if (got > 1) { const it = ITEM_BY_ID()[o.id]; toast(`Bought ${got}× ${it ? it.name : 'item'} for ${fmt(spent)} ore`, ITEM_TIER[o.tier].color); }
+      if (got > 1) { const it = ITEM_BY_ID()[o.id]; toast(`Bought ${got}× ${it ? it.name : 'item'} for ${fmtU(spent)} ore`, ITEM_TIER[o.tier].color); }
       o.sold = true; o.locked = false; Sfx.buy(10 + o.tier * 5); restock(); render();
     };
     actions.sqty = ds => { G.save.shopQty = +ds.q; writeSave(); render(); };
@@ -652,7 +652,7 @@ const UI = (() => {
     };
     const report = (n, spent, rolls, best) => {
       if (!n) { toast(rolls ? `Nothing matched in ${rolls} rolls` : 'Nothing you can afford', '#ff7d8a'); Sfx.deny(); return; }
-      toast(`Bought ${n} for ${fmt(spent)} ore${rolls ? ` over ${rolls} rolls` : ''}${best >= 4 ? ` · best: ${ITEM_TIER[best].name}` : ''}`, best >= 4 ? ITEM_TIER[best].color : '#9be37a');
+      toast(`Bought ${n} for ${fmtU(spent)} ore${rolls ? ` over ${rolls} rolls` : ''}${best >= 4 ? ` · best: ${ITEM_TIER[best].name}` : ''}`, best >= 4 ? ITEM_TIER[best].color : '#9be37a');
       Sfx.buy(20);
     };
     actions.cartAll = () => {
@@ -683,8 +683,8 @@ const UI = (() => {
     };
     actions.cartFuse = () => { const res = Powers.fuseAll(); if (!res.n) { toast((r.gems || 0) ? 'No item has three copies yet' : 'Fusing needs gems', '#ff7d8a'); Sfx.deny(); } else { const best = res.got.reduce((a, it) => Math.max(a, it.tier - 1), 0); toast(`Fused ${res.n} · best: ${ITEM_TIER[best].name}`, ITEM_TIER[best].color); Sfx.levelUp && Sfx.levelUp(); } render(); };
     actions.cartUnify = () => { close(); openUnify(() => openCart(opts)); };
-    actions.cartDive = ds => { const k = +ds.k; const ore = Powers.dive(k); toast(`Dove ${k} waves: +${fmt(ore)} ore, +${Math.ceil(k / 2)} level-ups. Now at wave ${r.room}.`, '#7df9ff'); Sfx.door(); render(); };
-    actions.cartSell = ds => { const v = sellTool(+ds.i); if (v) { Sfx.coin(8); toast('+' + fmt(v) + ' ore', '#f2c14e'); } render(); };
+    actions.cartDive = ds => { const k = +ds.k; const ore = Powers.dive(k); toast(`Dove ${k} waves: +${fmtU(ore)} ore, +${Math.ceil(k / 2)} level-ups. Now at wave ${r.room}.`, '#7df9ff'); Sfx.door(); render(); };
+    actions.cartSell = ds => { const v = sellTool(+ds.i); if (v) { Sfx.coin(8); toast('+' + fmtU(v) + ' ore', '#f2c14e'); } render(); };
     actions.lockOffer = ds => { const o = R.shopItems[+ds.i]; if (!o || o.sold) return; o.locked = !o.locked; r.locked = R.shopItems.filter(x => x.locked && !x.sold); render(); };
     actions.cartReroll = () => {
       const c = shopRerollCost(); if (r.ore < c) { Sfx.deny(); return; }
@@ -762,7 +762,7 @@ const UI = (() => {
     const ch = CHAR_BY_ID()[r.char];
     open('inv', `<div class="panel xwide hades inv">
       <div class="mhead between"><div class="hl"><div class="lvbadge">${r.level}</div><div><h2>${ch ? ch.name : 'Delver'}</h2><p>Level ${r.level} · ${fmt(r.xp)} / ${fmt(xpToNext(r.level))} XP · ${r.room > CONFIG.runRooms ? 'Depth ' + r.room : 'Room ' + r.room}${r.heat ? ' · Pressure ' + r.heat : ''}</p></div></div>
-        <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmt(r.ore)}</span></div></div>
+        <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmtU(r.ore)}</span></div></div>
       <div class="invgrid">
         <div class="icol"><h3>Stats</h3><div class="sheet">${sheet}</div><h3>All damage ×${fmt(s.dmgMult)}</h3><div class="sheet">${layers}</div></div>
         <div class="icol mid">
@@ -777,7 +777,7 @@ const UI = (() => {
       <div class="mfoot"><span class="hint">Tab or Esc to close</span><button class="btn ink" data-act="invClose">Back to the fight</button></div>
     </div>`, e => { if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyI') { e.preventDefault(); actions.invClose(); } return true; });
     actions.invClose = () => { close(); if (back) back(); };
-    actions.sellTool = ds => { const v = sellTool(+ds.i); if (v) { Sfx.coin(8); toast('+' + fmt(v) + ' ore', '#f2c14e'); } openInventory(back); };
+    actions.sellTool = ds => { const v = sellTool(+ds.i); if (v) { Sfx.coin(8); toast('+' + fmtU(v) + ' ore', '#f2c14e'); } openInventory(back); };
     inspectFn = key => {
       const box = document.getElementById('insp'); if (!box) return;
       const [kind, id] = key.split(':');
@@ -897,7 +897,7 @@ const UI = (() => {
       </div>
       <div class="mfoot"><button class="btn ghost" data-act="rmax" data-k="core">Spend all cores</button></div><div class="rgrid">${CORE_UPS.map(u => upRow('core', u)).join('')}</div>`;
     open('rebirth', `<div class="panel xwide hades rebirth">
-      <div class="mhead between"><div><h2>Kiln and rebirth</h2><p>Your power outside the mountain: damage ×${fmt(Meta.dmgMult() * Kiln.dmg())}, HP ×${fmt(Meta.hpMult())}, ore ×${fmt(Meta.oreMult())}, cinders ×${fmt(Meta.cinderMult())}${Meta.waveSkip() ? `, start at wave ${1 + Meta.waveSkip()}` : ''}.</p></div><button class="btn ghost" data-act="rback">Back</button></div>
+      <div class="mhead between"><div><h2>Kiln and rebirth</h2><p>Your power outside the mountain: damage ×${fmtL(Meta.dmgLog() + Kiln.lv('hearth') * Math.log10(1.12) + Meta.cu('starfall') * Math.log10(5))}, HP ×${fmt(Meta.hpMult())}, ore ×${fmt(Meta.oreMult())}, cinders ×${fmt(Meta.cinderMult())}${Meta.waveSkip() ? `, start at wave ${1 + Meta.waveSkip()}` : ''}.</p></div><button class="btn ghost" data-act="rback">Back</button></div>
       <div class="ftabs"><button class="ftab ${tab === 'kiln' ? 'on' : ''}" data-act="rtab" data-t="kiln">Kiln</button><button class="ftab ${tab === 'soul' ? 'on' : ''}" data-act="rtab" data-t="soul">Rebirth</button><button class="ftab ${tab === 'core' ? 'on' : ''}" data-act="rtab" data-t="core">Super rebirth ${sv.supers || Meta.canSuper() ? '' : '<span class="dim">locked</span>'}</button></div>
       ${body}
     </div>`, e => { if (e.code === 'Escape') actions.rback(); return true; }, 'modal dim');
