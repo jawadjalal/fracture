@@ -462,3 +462,7 @@ h3.ring { font: 800 20px/1 var(--disp); color: var(--gold2); margin: 14px 0 6px;
 .bulk select { background: #0c0d11; color: #e9ecf2; border: 1px solid var(--line2); padding: 6px 8px; font: 500 13px var(--body); }
 .bchk { display: flex; align-items: center; gap: 5px; color: var(--mute); }
 .screen select, .screen input { pointer-events: auto; }
+.screen.stay .panel, .screen.stay .card, .screen.stay .over, .screen.stay .shopwrap { animation: none !important; }
+.fqty { display: inline-flex; gap: 2px; margin-left: 4px; }
+.fqty button { padding: 6px 9px; font: 700 13px/1 var(--disp); color: var(--mute); background: rgba(0,0,0,.35); border: 1px solid var(--line); }
+.fqty button.on { color: #0a0b0f; background: var(--gold); border-color: var(--gold); }

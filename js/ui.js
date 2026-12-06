@@ -134,10 +134,15 @@ const UI = (() => {
   // ---------- screens ----------
   function open(kind, html, keyFn, cls) {
     // only a fresh screen ignores early clicks; re-rendering the same screen (after a purchase) must not
-    if (G.modal !== kind) openedAt = performance.now();
+    const same = G.modal === kind;
+    if (!same) openedAt = performance.now();
+    // re-rendering the same screen (after a purchase): no entry animation, keep every scroll position
+    const scrolls = [];
+    if (same) el.screen.querySelectorAll('*').forEach((n, i) => { if (n.scrollTop || n.scrollLeft) scrolls.push([i, n.scrollTop, n.scrollLeft]); });
     G.modal = kind;
-    el.screen.className = 'screen on ' + (cls || 'modal');
+    el.screen.className = 'screen on ' + (cls || 'modal') + (same ? ' stay' : '');
     el.screen.innerHTML = html;
+    if (scrolls.length) { const all = el.screen.querySelectorAll('*'); for (const [i, t, l] of scrolls) if (all[i]) { all[i].scrollTop = t; all[i].scrollLeft = l; } }
     modalKey = keyFn || null;
     cache.hoverRow = null;
     In.clear();
@@ -249,7 +254,7 @@ const UI = (() => {
           <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmt(r.ore)}</span></div></div>
         ${schemHtml()}
         <div class="rows">${rows}</div>
-        <div class="mfoot"><button class="btn ghost" data-act="maxAll">Spread ore across damage</button><span class="dim">${Forge2.interestRate() ? `Interest after this wave: +${fmt(Forge2.interest())}` : 'Vault pays interest on unspent ore'}</span><span class="hint">Shift-click buys max · F or Esc to close</span></div>
+        <div class="mfoot"><button class="btn ink" data-act="spreadAll">Spread across everything</button><button class="btn ghost" data-act="maxAll">Damage only</button><span class="fqty">${[1, 10, 100, 1e6].map(q => `<button class="${(G.save.forgeQty || 1) === q ? 'on' : ''}" data-act="fqty" data-q="${q}">${q === 1e6 ? 'Max' : '×' + q}</button>`).join('')}</span><span class="dim">${Forge2.interestRate() ? `Interest after this wave: +${fmt(Forge2.interest())}` : 'Vault pays interest on unspent ore'}</span><span class="hint">Shift-click buys max · F or Esc</span></div>
       </div>`, e => {
         const n = parseInt(e.key, 10);
         if (n >= 1 && n <= FORGE.length) { buy(FORGE[n - 1].id, e.shiftKey); return true; }
@@ -265,34 +270,41 @@ const UI = (() => {
       return `<div class="schems"><div class="srow"><span class="dim">Schematics</span>${chips || '<span class="dim">none yet</span>'}<span class="snext">${next ? `Next at ${next} Forge levels · you have ${Forge2.total()}` : 'All schematics earned'}</span></div>${pick}</div>`;
     };
     actions.schem = ds => { Forge2.take(ds.id); Sfx.rankUp ? Sfx.rankUp() : Sfx.pick(); render(); };
+    const buyOne = f => {
+      const l = r.forge[f.id] || 0;
+      if (l >= f.max) return false;
+      const c = forgeCost(f, l);
+      if (r.ore < c) return false;
+      const luck = Forge2.onBuy(f);
+      if (luck !== 'free') r.ore -= c;
+      r.forge[f.id] = (r.forge[f.id] || 0) + 1;
+      if (f.id === 'hide') heal(12);
+      return true;
+    };
+    const qty = () => G.save.forgeQty || 1;
     const buy = (id, max) => {
       const f = FORGE_BY_ID[id]; let bought = 0;
-      do {
-        const l = r.forge[f.id] || 0;
-        if (l >= f.max) break;
-        const c = forgeCost(f, l);
-        if (r.ore < c) break;
-        const luck = Forge2.onBuy(f);
-        if (luck !== 'free') r.ore -= c; else floatLabel(G.player.x, G.player.y - 50, 'Free!', '#b65cff', 15);
-        r.forge[f.id] = (r.forge[f.id] || 0) + 1; bought++;
-        if (luck === 'double') floatLabel(G.player.x, G.player.y - 70, 'Double!', '#b65cff', 15);
-        if (f.id === 'hide') heal(12);
-      } while (max && bought < 500);
-      if (bought) { recompute(); Sfx.buy(r.forge[f.id]); } else Sfx.deny();
+      const n = max ? 1e6 : qty();
+      while (bought < n && buyOne(f)) bought++;
+      if (bought) { recompute(); Sfx.buy(r.forge[f.id]); if (bought > 1) toast(`${f.name} +${bought}`, '#f2c14e'); } else Sfx.deny();
       render();
     };
     actions.buy = (ds, e) => buy(ds.id, e && e.shiftKey);
-    actions.maxAll = () => {
-      // round-robin the cheapest damage level until ore runs out
-      let guard = 0, any = false;
-      while (guard++ < 2000) {
-        const opts = ['edge', 'temper', 'splinter'].map(id => ({ id, c: forgeCost(FORGE_BY_ID[id], r.forge[id] || 0) })).sort((a, b) => a.c - b.c);
-        if (r.ore < opts[0].c) break;
-        r.ore -= opts[0].c; r.forge[opts[0].id] = (r.forge[opts[0].id] || 0) + 1; any = true;
+    // spread: keep buying the cheapest level among the chosen rows until ore runs out
+    const spread = ids => {
+      let n = 0;
+      for (let guard = 0; guard < 20000; guard++) {
+        let best = null, bc = Infinity;
+        for (const id of ids) { const f = FORGE_BY_ID[id], l = r.forge[id] || 0; if (l >= f.max) continue; const c = forgeCost(f, l); if (c < bc) { bc = c; best = f; } }
+        if (!best || r.ore < bc || !buyOne(best)) break;
+        n++;
       }
-      if (any) { recompute(); Sfx.buy(20); } else Sfx.deny();
+      if (n) { recompute(); Sfx.buy(20); toast(`Bought ${n} Forge levels`, '#f2c14e'); } else Sfx.deny();
       render();
     };
+    actions.maxAll = () => spread(['edge', 'temper', 'splinter']);
+    actions.spreadAll = () => spread(FORGE.map(f => f.id));
+    actions.fqty = ds => { G.save.forgeQty = +ds.q; render(); };
     actions.closeForge = () => { close(); if (back) back(); };
     render();
   }
@@ -476,7 +488,7 @@ const UI = (() => {
       <div class="wm" data-t="FRACTURE">FRACTURE</div>
       <p class="tag">Break the mountain. Break the numbers.</p>
       <div class="tmenu">
-        <button class="btn ink big" data-act="start">Descend</button>
+        ${typeof RunSave !== 'undefined' && RunSave.read() ? (() => { const d = RunSave.read(), c = CHAR_BY_ID()[d.run.char]; return `<button class="btn ink big" data-act="cont">Continue: wave ${d.run.room}${c ? ' · ' + c.name.replace(/^The /, '') : ''}</button><button class="tlink" data-act="start">New descent <span class="dim">abandons the saved run</span></button>`; })() : '<button class="btn ink big" data-act="start">Descend</button>'}
         <button class="tlink" data-act="tlode">Lodestone <span class="dim">${fmt(sv.cinders)} cinders</span></button>
         <button class="tlink ${Meta.canRebirth() || Meta.canSuper() ? 'hot' : ''}" data-act="treb">Rebirth <span class="dim">${sv.rebirths || sv.supers || sv.souls ? `${fmt(sv.souls || 0)} souls${sv.cores || sv.supers ? ` · ${fmt(sv.cores || 0)} cores` : ''}` : `reach wave ${REBIRTH_WAVE}`}</span></button>
         <button class="tlink" data-act="tfeats">Feats <span class="dim">${Object.keys(sv.feats || {}).length} of ${FEATS.length}</span></button>
@@ -488,8 +500,9 @@ const UI = (() => {
       <div class="controls">
         <span><kbd>WASD</kbd> move</span><span>Pickaxe swings itself</span><span><kbd>Click</kbd> shatter</span><span><kbd>Space</kbd> / <kbd>Right-click</kbd> dash</span><span><kbd>F</kbd> forge</span><span><kbd>E</kbd> shop</span><span><kbd>Tab</kbd> inventory</span><span><kbd>Esc</kbd> pause</span>
       </div>
-    </div>`, e => { if (e.code === 'Enter' || e.code === 'Space') { actions.start(); return true; } return false; }, 'full');
+    </div>`, e => { if (e.code === 'Enter' || e.code === 'Space') { (RunSave.read() ? actions.cont : actions.start)(); return true; } return false; }, 'full');
     actions.start = () => { Sfx.init(); close(); openSelect(); };
+    actions.cont = () => { Sfx.init(); close(); if (!RunSave.resume()) title(); };
     actions.tlode = () => openLodestone();
     actions.tboard = () => { close(); openBoard('peak'); };
     actions.tfeats = () => { close(); openFeats(); };
@@ -562,7 +575,7 @@ const UI = (() => {
           <div class="mhead between"><div class="hl">${svgIcon('shop', '#9be37a', 36)}<div><h2 style="color:#9be37a">${between ? `Wave ${r.room} cleared` : "The Broker's cart"}</h2><p>Items stack. Two of the same tool and tier fuse. Lock what you want to keep.</p></div></div>
             <div class="orebig">${svgIcon('ore', '#f2c14e', 26)}<span>${fmt(r.ore)}</span></div></div>
           <div class="cards">${cards}</div>
-          <div class="bulk"><button class="btn ink" data-act="cartAll">Buy all <span class="dim">B</span></button><span class="dim">Roll and buy</span>
+          <div class="bulk"><button class="btn ink big" data-act="cartAll">Buy everything I can afford <span class="dim">B</span></button><span class="dim">Roll and buy</span>
             <select id="bulkTier">${ITEM_TIER.slice(0, 8).map((t, i) => `<option value="${i}" ${i === (G.save.bulkTier || 0) ? 'selected' : ''}>${i ? t.name + ' and up' : 'Any rarity'}</option>`).join('')}</select>
             <label class="bchk"><input type="checkbox" id="bulkTools" ${G.save.bulkTools === false ? '' : 'checked'}> tools</label>
             <button class="btn ghost" data-act="cartBulk" data-n="10">×10</button><button class="btn ghost" data-act="cartBulk" data-n="100">×100</button><button class="btn ghost" data-act="cartBulk" data-n="100000">Until broke</button></div>
