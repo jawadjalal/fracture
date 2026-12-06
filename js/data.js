@@ -31,17 +31,28 @@ const VEINS = {
   blood:   { id: 'blood',   name: 'Blood',   color: '#ff3e5e', line: 'Heal on the hit. Execute the weak.' },
   void:    { id: 'void',    name: 'Void',    color: '#b65cff', line: 'Damage raised to a power.' },
   crystal: { id: 'crystal', name: 'Crystal', color: '#dfeaff', line: 'More shards. Deeper splits.' },
+  gold:    { id: 'gold',    name: 'Gold',    color: '#f2c14e', line: 'Wealth is a weapon.' },
+  time:    { id: 'time',    name: 'Time',    color: '#7df9ff', line: 'Bend the clock. Cheat the end.' },
+  bone:    { id: 'bone',    name: 'Bone',    color: '#e8dcc0', line: 'Raise the fallen. Never fight alone.' },
 };
-const VEIN_IDS = ['ember', 'frost', 'storm', 'blood', 'void'];
+const VEIN_IDS = ['ember', 'frost', 'storm', 'blood', 'void', 'gold', 'time', 'bone'];
 
 const RARITY = [
   { name: 'Common',    mult: 1.0, color: '#c9cfdb' },
   { name: 'Rare',      mult: 1.4, color: '#5aa7ff' },
   { name: 'Epic',      mult: 1.9, color: '#c77dff' },
   { name: 'Legendary', mult: 2.6, color: '#ffb52e' },
+  { name: 'Mythic',    mult: 3.5, color: '#ff4d6d' },
+  { name: 'Exalted',   mult: 4.7, color: '#ffe066' },
+  { name: 'Celestial', mult: 6.3, color: '#7df9ff' },
+  { name: 'Primordial', mult: 8.5, color: '#66ff8a' },
 ];
-function rarityWeights(n) {
-  return [Math.max(18, 62 - n * 1.3), 26 + n * 0.5, 9 + n * 0.45, 2 + n * 0.28];
+const RARITY_IDX = RARITY.map((_, i) => i);
+// boon rarity odds from wave and luck; the top four only show up deep or lucky
+function rarityWeights(n, luck) {
+  const L = 1 + Math.max(-0.9, (luck || 0) / 100);
+  return [Math.max(18, 62 - n * 1.3), 26 + n * 0.5, (9 + n * 0.45) * L, (2 + n * 0.28) * L * L,
+    (0.3 + n * 0.09) * L * L * L, (0.05 + n * 0.035) * Math.pow(L, 3.5), (0.01 + n * 0.014) * Math.pow(L, 4), (0.002 + n * 0.006) * Math.pow(L, 4.5)];
 }
 
 const SLOT_LABEL = { strike: 'Strike', shatter: 'Shatter', dash: 'Dash', volley: 'Volley', passive: 'Passive', duo: 'Duo' };
@@ -205,18 +216,18 @@ const BOON_BY_ID = Object.fromEntries(BOONS.map(b => [b.id, b]));
 
 // ---------- forge: the in-run incremental shop ----------
 const FORGE = [
-  { id: 'edge',     name: 'Edge',     icon: 'strike',  cost: 6,   growth: 1.9, max: 999, line: '×1.25 all damage' },
-  { id: 'temper',   name: 'Temper',   icon: 'shatter', cost: 6,   growth: 1.9, max: 999, line: '×1.25 Strike and Shatter' },
-  { id: 'splinter', name: 'Splinter', icon: 'crystal', cost: 8,   growth: 1.9, max: 999, line: '×1.25 shards and Volley' },
-  { id: 'vein',     name: 'Vein',     icon: 'ore',     cost: 15,  growth: 2.3, max: 999, line: '×1.15 ore from everything' },
-  { id: 'swift',    name: 'Swift',    icon: 'volley',  cost: 12,  growth: 1.6, max: 20,  line: 'Volley fires 8% faster' },
-  { id: 'hide',     name: 'Hide',     icon: 'heart',   cost: 10,  growth: 1.6, max: 25,  line: '+12 max HP, heals 12' },
-  { id: 'depth',    name: 'Depth',    icon: 'void',    cost: 150, growth: 14,  max: 6,   line: 'Shards split one more time' },
-  { id: 'vault',    name: 'Vault',    icon: 'ore',     cost: 20,  growth: 2.1, max: 15,  line: '+2% interest on unspent ore after every wave, and a higher cap' },
-  { id: 'charm',    name: 'Charm',    icon: 'crystal', cost: 14,  growth: 1.75, max: 40, line: '+4 Luck' },
-  { id: 'haggle',   name: 'Haggle',   icon: 'shop',    cost: 25,  growth: 2.4, max: 10,  line: 'Shop prices 5% lower' },
-  { id: 'crucible', name: 'Crucible', icon: 'shop',    cost: 120, growth: 9,   max: 2,   line: 'One more offer in every shop' },
-  { id: 'bounty',   name: 'Bounty',   icon: 'boss',    cost: 18,  growth: 2,   max: 20,  line: 'Kills give 6% more ore. Elites drop chests more often' },
+  { id: 'edge',     name: 'Edge',     icon: 'strike',  cost: 6,   growth: 1.9, max: Infinity, line: '×1.25 all damage' },
+  { id: 'temper',   name: 'Temper',   icon: 'shatter', cost: 6,   growth: 1.9, max: Infinity, line: '×1.25 Strike and Shatter' },
+  { id: 'splinter', name: 'Splinter', icon: 'crystal', cost: 8,   growth: 1.9, max: Infinity, line: '×1.25 shards and Volley' },
+  { id: 'vein',     name: 'Vein',     icon: 'ore',     cost: 15,  growth: 2.3, max: Infinity, line: '×1.15 ore from everything' },
+  { id: 'swift',    name: 'Swift',    icon: 'volley',  cost: 12,  growth: 1.6, max: Infinity,  line: 'Volley fires 8% faster' },
+  { id: 'hide',     name: 'Hide',     icon: 'heart',   cost: 10,  growth: 1.6, max: Infinity,  line: '+12 max HP, heals 12' },
+  { id: 'depth',    name: 'Depth',    icon: 'void',    cost: 150, growth: 14,  max: Infinity,   line: 'Shards split one more time (up to 6), then ×1.15 shard damage a level' },
+  { id: 'vault',    name: 'Vault',    icon: 'ore',     cost: 20,  growth: 2.1, max: Infinity,  line: '+2% interest on unspent ore after every wave, and a higher cap' },
+  { id: 'charm',    name: 'Charm',    icon: 'crystal', cost: 14,  growth: 1.75, max: Infinity, line: '+4 Luck' },
+  { id: 'haggle',   name: 'Haggle',   icon: 'shop',    cost: 25,  growth: 2.4, max: Infinity,  line: 'Shop prices 5% lower' },
+  { id: 'crucible', name: 'Crucible', icon: 'shop',    cost: 120, growth: 9,   max: Infinity,   line: 'One more offer in every shop (up to 3), then rarer offers' },
+  { id: 'bounty',   name: 'Bounty',   icon: 'boss',    cost: 18,  growth: 2,   max: Infinity,  line: 'Kills give 6% more ore. Elites drop chests more often' },
 ];
 const FORGE_BY_ID = Object.fromEntries(FORGE.map(f => [f.id, f]));
 const forgeCost = (f, lvl) => f.cost * Math.pow(f.growth, lvl) * (1 + 0.4 * pact('purse')) * (1 + (G.run ? gloomFx().price : 0)) * (typeof Forge2 !== 'undefined' ? Forge2.costMult(f) : 1);

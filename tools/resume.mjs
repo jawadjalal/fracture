@@ -36,7 +36,7 @@ await page.waitForTimeout(600);
 const after = await page.evaluate(() => ({ room: G.run.room, items: G.run.items.length, ore: Math.round(G.run.ore), modal: G.modal, phase: G.phase, hp: G.player.hp, state: G.state }));
 console.log('AFTER', JSON.stringify(after));
 // leave the shop and play the next wave a bit
-const next = await page.evaluate(() => { const b = document.querySelector('[data-act="cartNext"]'); if (b) b.click(); for (let i = 0; i < 600; i++) { Bot.tick(); update(1 / 60); } return { room: G.run.room, phase: G.phase }; });
+const next = await page.evaluate(() => { UI.close(); const nt = G.room.nextT; for (let i = 0; i < 900; i++) { if (G.modal) { Bot.modal(); continue; } Bot.tick(); update(1 / 60); } return { nextT: nt, room: G.run.room, phase: G.phase }; });
 console.log('NEXT', JSON.stringify(next));
 // mid-wave reload
 await page.evaluate(() => RunSave.write());

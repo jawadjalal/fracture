@@ -41,7 +41,7 @@ const RunSave = {
       // back in the shop, the wave already won
       arenaWave(r.room, { rebuild: true });
       const R = G.room;
-      G.phase = 'cleared'; R.rewardTaken = true; R.doorsOpen = true; R.waves = []; R.waveIdx = 0;
+      G.phase = 'cleared'; R.rewardTaken = true; R.doorsOpen = true; R.nextT = 3; R.waves = []; R.waveIdx = 0;
       R.shopItems = d.shopItems && d.shopItems.length ? d.shopItems : genShop(r.room);
       UI.openCart({ between: true });
     } else {

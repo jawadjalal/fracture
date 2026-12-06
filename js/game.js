@@ -166,7 +166,8 @@ function recompute() {
   s.volleyInterval *= Math.pow(0.92, f.swift || 0);
   s.oreMult *= Math.pow(1.15, f.vein || 0);
   s.maxHp += 12 * (f.hide || 0);
-  s.splitDepth += f.depth || 0;
+  s.splitDepth += Math.min(6, f.depth || 0);
+  s.splinter *= Math.pow(1.15, Math.max(0, (f.depth || 0) - 6));
   track('Keystones', () => { for (const id of r.keys) if (KEY_BY_ID[id]) KEY_BY_ID[id].apply(s); });
   track('Boons', () => { for (const inst of allBoons()) BOON_BY_ID[inst.id].apply(s, powerOf(inst)); });
   if (typeof Forge2 !== 'undefined') track('Schematics', () => Forge2.apply(s, P));
@@ -474,8 +475,8 @@ function afterReward() {
   const R = G.room, r = G.run;
   R.rewardTaken = true;
   // Brotato beat: spend level-ups, then keystones, then the doors open
-  if (r.pendingLevels > 0) { r.pendingLevels--; UI.openLevelUp(rollCards(), afterReward); return; }
-  if (r.pendingKeys > 0) { r.pendingKeys--; const offers = rollKeystones(); if (offers.length) { UI.openKeystones(offers, id => { r.keys.push(id); recompute(); Sfx.rankUp(); afterReward(); }); return; } }
+  if (r.pendingLevels > 0 && G.forceLevels) { r.pendingLevels--; UI.openLevelUp(rollCards(), afterReward); return; }
+  if (r.pendingKeys > 0 && G.forceLevels) { r.pendingKeys--; const offers = rollKeystones(); if (offers.length) { UI.openKeystones(offers, id => { r.keys.push(id); recompute(); Sfx.rankUp(); afterReward(); }); return; } }
   if (R.boss && r.room === CONFIG.runRooms && !r.won) {
     r.won = true;
     UI.openVictory();
@@ -583,8 +584,8 @@ function takeOffer(o) {
   else {
     const it0 = ITEM_BY_ID()[o.id];
     if (it0 && it0.max && r.items.filter(x => x === o.id).length >= it0.max) return false;
-    r.items.push(o.id); recompute(); const it = ITEM_BY_ID()[o.id]; if (G.player) floatLabel(G.player.x, G.player.y - 40, it.name, ITEM_TIER[o.tier].color, 15); }
-  recompute();
+    r.items.push(o.id); if (!G.batch) { recompute(); const it = ITEM_BY_ID()[o.id]; if (G.player) floatLabel(G.player.x, G.player.y - 40, it.name, ITEM_TIER[o.tier].color, 15); } }
+  if (!G.batch) recompute();
   return true;
 }
 function sellTool(i) { const r = G.run, t = r.tools[i]; if (!t) return 0; const v = Math.round(itemPrice(t.tier, r.room) * 0.4 * Math.pow(2, t.tier)); r.tools.splice(i, 1); r.ore += v; Tools.reset(); recompute(); return v; }
@@ -626,7 +627,7 @@ function gainMastery(vein, v) {
 // ---------------- boons ----------------
 function ownedIds() { return new Set(allBoons().map(b => b.id)); }
 function ownedVeins() { const s = new Set(); for (const b of allBoons()) { const d = BOON_BY_ID[b.id]; s.add(d.vein); if (d.vein2) s.add(d.vein2); } return s; }
-function rollRarity(n) { return weighted([0, 1, 2, 3], rarityWeights(n)); }
+function rollRarity(n) { return weighted(RARITY_IDX, rarityWeights(n, G.run && G.run.stats ? G.run.stats.luck || 0 : 0)); }
 function rollOffers(vein, count) {
   const n = G.run.room, owned = ownedIds(), veins = ownedVeins();
   let pool = BOONS.filter(b => b.vein === vein && b.slot !== 'duo' && !owned.has(b.id));
@@ -1647,7 +1648,7 @@ function updatePickups(dt) {
     const k = G.pickups[i];
     k.t += dt;
     if (k.kind === 'reward') {
-      if (!p.dead && Math.hypot(p.x - k.x, p.y - k.y) < 58 && G.phase === 'cleared' && !G.modal) {
+      if (!p.dead && Math.hypot(p.x - k.x, p.y - k.y) < 58 && !G.modal && G.phase !== 'dying') {
         G.pickups.splice(i, 1);
         ring(k.x, k.y, 10, 120, 0.4, '#ffffff', 4);
         grantReward(k.reward);
@@ -1796,8 +1797,8 @@ function step(dt) {
   if (!p.dead && (G.phase === 'cleared')) {
     if (Sys.nearShrine()) UI.prompt(`<kbd>E</kbd> Feed the shrine ${fmt(Sys.shrineCost())} ore <span class="sep"></span>It might give you anything`);
     else if (R.broker && Math.hypot(p.x - R.broker.x, p.y - R.broker.y) < 130) UI.prompt('<kbd>E</kbd> Browse the cart <span class="sep"></span><kbd>F</kbd> Forge <span class="sep"></span><kbd>Tab</kbd> Inventory');
-    else if (!R.rewardTaken) UI.prompt('Pick one reward <span class="sep"></span><kbd>F</kbd> Forge');
-    else if (R.doorsOpen) UI.prompt(`<kbd>Enter</kbd> Shop, then wave ${G.run.room + 1} <span class="sep"></span><kbd>F</kbd> Forge <span class="sep"></span><kbd>Tab</kbd> Inventory`);
+    else if (false) UI.prompt('');
+    else if (R.nextT > 0) UI.prompt(`Wave ${G.run.room + 1} in ${Math.ceil(R.nextT)} <span class="sep"></span><kbd>Enter</kbd> now <span class="sep"></span><kbd>E</kbd> Shop <span class="sep"></span><kbd>F</kbd> Forge${G.run.pendingLevels + G.run.pendingKeys ? ` <span class="sep"></span><kbd>L</kbd> ${G.run.pendingLevels + G.run.pendingKeys} level-ups` : ''}`);
   } else if (G.phase === 'combat' && G.save.runs === 0 && G.run.room <= 2) {
     const t = G.time - (G.run.hintT0 === undefined ? (G.run.hintT0 = G.time) : G.run.hintT0);
     const hints = ['<kbd>WASD</kbd> Move', 'Your pickaxe swings on its own at anything in reach. Every third swing is a heavy blow', '<kbd>Space</kbd> or <kbd>Right click</kbd> Dash through attacks. Dodge one mid-dash for a Flawless', '<kbd>Click</kbd> Shatter everything around you', 'Your tools fire on their own. Buy more in the shop after each wave'];

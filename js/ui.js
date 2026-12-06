@@ -19,6 +19,9 @@ const ICON = {
   shatter: '<path d="M12 1.8l1.9 6.4 6.3-3.3-3.3 6.1 5.3 1.2-5.3 1.3 3.3 6-6.3-3.2L12 22.2l-1.9-6.9-6.3 3.2 3.3-6-5.3-1.3 5.3-1.2-3.3-6.1 6.3 3.3z"/>',
   dash: '<path d="M3.5 5.5l6.5 6.5-6.5 6.5M11.5 5.5l6.5 6.5-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>',
   volley: '<path d="M3 12h10M4 6.8h8M4 17.2h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M14.5 12l7-5v10z"/>',
+  gold: '<circle cx="12" cy="12" r="9"/><path d="M12 6.5v11M9.2 9.3c0-1.3 1.2-2 2.8-2s2.8.8 2.8 2-1.2 1.8-2.8 2.2-2.8 1-2.8 2.4 1.2 2.2 2.8 2.2 2.8-.8 2.8-2" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="1.6" stroke-linecap="round"/>',
+  time: '<path d="M6 2.5h12M6 21.5h12M7 2.5c0 5 10 5 10 9.5S7 16.5 7 21.5M17 2.5c0 5-10 5-10 9.5s10 4.5 10 9.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M9.2 19.4L12 16.6l2.8 2.8z"/>',
+  bone: '<path d="M12 2.5c-4.4 0-7.4 3-7.4 7 0 2.4 1.2 4.2 2.9 5.2v3.1h9v-3.1c1.7-1 2.9-2.8 2.9-5.2 0-4-3-7-7.4-7z"/><circle cx="9" cy="10" r="1.9" fill="#000" fill-opacity=".55"/><circle cx="15" cy="10" r="1.9" fill="#000" fill-opacity=".55"/><path d="M9 21.5v-3.7M12 21.5v-3.7M15 21.5v-3.7" stroke="currentColor" stroke-width="1.6"/>',
   passive: '<circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2.6"/>',
 };
 function svgIcon(name, color, size) {
@@ -586,6 +589,12 @@ const UI = (() => {
           <div class="mfoot"><button class="btn ghost" data-act="cartReroll">Reroll ${svgIcon('ore', '#f2c14e', 13)} ${fmt(rc)}</button><button class="btn ghost" data-act="cartForge">Forge <span class="dim">F</span></button><span class="hint">1 to ${R.shopItems.length} buy · R reroll · Tab inventory</span>${between ? `<button class="btn ink big" data-act="cartNext">Wave ${r.room + 1} <span class="dim">Enter</span></button>` : ''}</div>
         </div>
         <aside class="panel hades shopside">
+          <div class="sidecta">
+            <div class="gemrow"><b style="color:#ff5cf2">${fmt(r.gems || 0)}</b> gems</div>
+            <button class="btn ${(r.gems || 0) && Powers.fusable().length ? 'ink' : 'ghost'}" data-act="cartFuse">Fuse triples <span class="dim">${Powers.fusable().length} ready · 1 gem each</span></button>
+            <button class="btn ghost" data-act="cartUnify">Unify boons <span class="dim">U</span></button>
+            <div class="dives"><span class="dim">Dive</span>${[5, 10, 25, 100].map(k => `<button class="btn ghost" data-act="cartDive" data-k="${k}">+${k}</button>`).join('')}</div>
+          </div>
           <h3>Equipped</h3>
           <div class="eslots">${slots.join('')}</div>
           <p class="ehint">Click a tool to sell it.</p>
@@ -613,8 +622,10 @@ const UI = (() => {
       if (!o || o.sold || r.ore < o.price) { Sfx.deny(); return; }
       if (o.kind === 'tool' && !canTakeTool(o.id, o.tier)) { toast('Tool belt full: sell one or buy a matching tier', '#ff7d8a'); Sfx.deny(); return; }
       if (!takeOffer(o)) { toast('You already own the most of that', '#ff7d8a'); Sfx.deny(); return; }
-      r.ore -= o.price; o.sold = true; o.locked = false; Sfx.buy(10 + o.tier * 5); render();
+      r.ore -= o.price; o.sold = true; o.locked = false; Sfx.buy(10 + o.tier * 5); restock(); render();
     };
+    // sold slots refill at once, so the shop never runs dry
+    const restock = () => { for (let i = 0; i < R.shopItems.length; i++) if (R.shopItems[i].sold) { const o = rollShopItems(1)[0]; if (o) R.shopItems[i] = o; } };
     // bulk: buy what passes the filter, reroll, repeat
     const buyPass = (minTier, tools) => {
       let n = 0, spent = 0;
@@ -633,7 +644,11 @@ const UI = (() => {
       Sfx.buy(20);
     };
     actions.cartAll = () => {
-      const res = buyPass(0, true); recompute(); report(res.n, res.spent, 0, 0); render();
+      // keep buying and restocking until nothing affordable is left (capped so it never hangs)
+      let n = 0, spent = 0;
+      G.batch = true;
+      for (let pass = 0; pass < 400; pass++) { const res = buyPass(0, true); if (!res.n) break; n += res.n; spent += res.spent; restock(); if (n > 3000) break; }
+      G.batch = false; recompute(); report(n, spent, 0, 0); render();
     };
     actions.cartBulk = ds => {
       const sel = document.getElementById('bulkTier'), tb = document.getElementById('bulkTools');
@@ -642,24 +657,28 @@ const UI = (() => {
       const maxRolls = +ds.n;
       let n = 0, spent = 0, rolls = 0, best = 0;
       const itemsBefore = r.items.length;
+      G.batch = true;
       for (let i = 0; i <= maxRolls; i++) {
-        const res = buyPass(minTier, tools); n += res.n; spent += res.spent;
+        const res = buyPass(minTier, tools); n += res.n; spent += res.spent; restock();
         if (i === maxRolls) break;
         const c = shopRerollCost(); if (r.ore < c) break;
         r.ore -= c; spent += c; r.shopRerolls++; rolls++;
         const keep = R.shopItems.filter(x => x.locked && !x.sold);
-        R.shopItems = keep.concat(rollShopItems(Math.max(0, 4 + (G.save.meta.cart ? 1 : 0) + Forge2.lv('crucible') - keep.length)));
+        R.shopItems = keep.concat(rollShopItems(Math.max(0, 4 + (G.save.meta.cart ? 1 : 0) + Math.min(3, Forge2.lv('crucible')) - keep.length)));
       }
       for (const id of r.items.slice(itemsBefore)) { const it = ITEM_BY_ID()[id]; if (it) best = Math.max(best, it.tier - 1); }
-      recompute(); report(n, spent, rolls, best); render();
+      G.batch = false; recompute(); report(n, spent, rolls, best); render();
     };
+    actions.cartFuse = () => { const res = Powers.fuseAll(); if (!res.n) { toast((r.gems || 0) ? 'No item has three copies yet' : 'Fusing needs gems', '#ff7d8a'); Sfx.deny(); } else { const best = res.got.reduce((a, it) => Math.max(a, it.tier - 1), 0); toast(`Fused ${res.n} · best: ${ITEM_TIER[best].name}`, ITEM_TIER[best].color); Sfx.levelUp && Sfx.levelUp(); } render(); };
+    actions.cartUnify = () => { close(); openUnify(() => openCart(opts)); };
+    actions.cartDive = ds => { const k = +ds.k; const ore = Powers.dive(k); toast(`Dove ${k} waves: +${fmt(ore)} ore, +${Math.ceil(k / 2)} level-ups. Now at wave ${r.room}.`, '#7df9ff'); Sfx.door(); render(); };
     actions.cartSell = ds => { const v = sellTool(+ds.i); if (v) { Sfx.coin(8); toast('+' + fmt(v) + ' ore', '#f2c14e'); } render(); };
     actions.lockOffer = ds => { const o = R.shopItems[+ds.i]; if (!o || o.sold) return; o.locked = !o.locked; r.locked = R.shopItems.filter(x => x.locked && !x.sold); render(); };
     actions.cartReroll = () => {
       const c = shopRerollCost(); if (r.ore < c) { Sfx.deny(); return; }
       r.ore -= c; r.shopRerolls++;
       const keep = R.shopItems.filter(x => x.locked && !x.sold);
-      R.shopItems = keep.concat(rollShopItems(Math.max(0, 4 + (G.save.meta.cart ? 1 : 0) + Forge2.lv('crucible') - keep.length)));
+      R.shopItems = keep.concat(rollShopItems(Math.max(0, 4 + (G.save.meta.cart ? 1 : 0) + Math.min(3, Forge2.lv('crucible')) - keep.length)));
       Sfx.buy(4); render();
     };
     actions.cartForge = () => { close(); openForge(() => openCart(opts)); };
@@ -869,6 +888,34 @@ const UI = (() => {
     actions.rback = () => { close(); title(); };
   }
 
+  // ---------- unify: fuse two boons into one ----------
+  function openUnify(back) {
+    const r = G.run, all = allBoons();
+    let first = null;
+    const render = () => {
+      const cells = all.map((b, i) => {
+        const d = BOON_BY_ID[b.id], v = VEINS[d.vein], veins = [...Powers.veinsOf(b)];
+        return `<button class="ucell ${first === i ? 'on' : ''}" style="--tc:${v.color}" data-act="uPick" data-i="${i}"><div class="uic">${veins.map(x => svgIcon(x, VEINS[x].color, 18)).join('')}</div><b>${d.name}${b.merged && b.merged.length ? ` <em>+${b.merged.length}</em>` : ''}</b><span style="color:${RARITY[b.rarity].color}">${RARITY[b.rarity].name} · Lv ${b.level}${b.fuse ? ` · unified ×${fmt(Math.pow(1.6, b.fuse))}` : ''}</span>${b.merged && b.merged.length ? `<p>${b.merged.map(m => BOON_BY_ID[m.id].name).join(', ')}</p>` : ''}</button>`;
+      }).join('') || '<p class="dim">No boons yet. Walk into a boon orb.</p>';
+      open('unify', `<div class="panel xwide hades unify">
+        <div class="mhead between"><div><h2>Unify</h2><p>Pick two boons. They fuse into one: every part works at ×1.6 power, and each later fusion multiplies the whole bundle again. Three or more veins in one boon add +15% damage per vein. Costs gems: 1 plus the fusions already inside.</p></div><div class="gemrow"><b style="color:#ff5cf2">${fmt(r.gems || 0)}</b> gems</div></div>
+        <div class="ugrid">${cells}</div>
+        <div class="mfoot"><span class="hint">${first === null ? 'Pick the first boon' : 'Pick the boon to fuse into it'}</span><button class="btn ghost" data-act="uBack">Back</button></div>
+      </div>`, e => { if (e.code === 'Escape' || e.code === 'KeyU') actions.uBack(); return true; }, 'modal dim');
+    };
+    actions.uPick = ds => {
+      const i = +ds.i;
+      if (first === null) { first = i; render(); return; }
+      if (first === i) { first = null; render(); return; }
+      const cost = Powers.unifyCost(all[first], all[i]);
+      if ((r.gems || 0) < cost) { toast(`Needs ${cost} gems`, '#ff7d8a'); Sfx.deny(); return; }
+      Powers.unify(first, i); Sfx.levelUp && Sfx.levelUp(); toast('Unified', '#ff5cf2');
+      close(); openUnify(back);
+    };
+    actions.uBack = () => { close(); if (back) back(); };
+    render();
+  }
+
   // ---------- artifacts ----------
   function openArtifacts() {
     const sv = G.save, own = sv.artifacts || {}, eq = sv.artEquip || [];
@@ -931,5 +978,5 @@ const UI = (() => {
     if (!data) return shell('<p class="dim">The leaderboard is offline right now.</p>');
     shell(data.map((x, i) => `<div class="lrow ${Net.user && Net.user.name === x.name ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="nm">${x.name}</span><b style="color:${numColor(x.best_peak)}">${fmt(x.best_peak)}</b><span class="dim">depth ${x.best_depth}</span></div>`).join('') || '<p class="dim">Nobody yet. Be first.</p>');
   }
-  return { adoptCloud, init, hud, showHud, pulseOre, bossBar, prompt, banner, toast, openBoons, openPolish, openForge, openShop: openCart, openCart, openCrate, openLevelUp, openKeystones, openInventory, openSelect, openAccount, openBoard, openPause, openOver, openVictory, openLodestone, title, close, key };
+  return { adoptCloud, init, hud, showHud, pulseOre, bossBar, prompt, banner, toast, openBoons, openPolish, openForge, openShop: openCart, openCart, openCrate, openLevelUp, openKeystones, openInventory, openSelect, openAccount, openBoard, openPause, openOver, openVictory, openLodestone, openUnify, title, close, key };
 })();

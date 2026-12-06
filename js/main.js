@@ -27,7 +27,12 @@ const DEV_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
       case 'KeyK': In.press('shatter'); In.mouseActive = false; break;
       case 'Space': case 'ShiftLeft': case 'ShiftRight': In.press('dash'); break;
       case 'Escape': case 'KeyP': if (G.phase !== 'dying') UI.openPause(); break;
-      case 'KeyF': if (G.phase === 'cleared' && !G.player.dead) UI.openForge(); break;
+      case 'KeyF': if (!G.player.dead && G.phase !== 'dying') UI.openForge(); break;
+      case 'KeyB': openWaveShop(); break;
+      case 'KeyL': openLevels(); break;
+      case 'KeyQ': if (typeof Powers !== 'undefined') Powers.overdrive(); break;
+      case 'KeyU': if (typeof Powers !== 'undefined') UI.openUnify(); break;
+      case 'KeyC': if (typeof Loot !== 'undefined') Loot.openAll(); break;
       case 'Tab': case 'KeyI': if (G.phase !== 'dying') UI.openInventory(); break;
       case 'KeyE': {
         const R = G.room, p = G.player;
@@ -36,7 +41,7 @@ const DEV_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
         else if (R.broker && G.phase === 'cleared' && Math.hypot(p.x - R.broker.x, p.y - R.broker.y) < 130) UI.openCart();
         break;
       }
-      case 'Enter': case 'NumpadEnter': openWaveShop(); break;
+      case 'Enter': case 'NumpadEnter': skipCountdown(); break;
       case 'KeyM': G.save.sound = !G.save.sound; Sfx.setSound(G.save.sound); writeSave(); UI.toast(G.save.sound ? 'Sound on' : 'Sound off'); break;
       case 'Backquote': if (!DEV_HOST) break; G.dev = !G.dev; UI.toast(G.dev ? 'Dev keys: N skip room, O ore, G god' : 'Dev off'); break;
       case 'KeyN': if (G.dev) { G.spawns = []; if (G.room.waves.length) G.room.waveIdx = G.room.waves.length - 1; for (const en of G.enemies.slice()) if (!en.dead) { en.hp = 0; killEnemy(en, 'blast'); } } break;

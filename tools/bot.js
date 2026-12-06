@@ -16,7 +16,7 @@ const Bot = {
       case 'polish': return click('[data-act="pickPolish"]');
       case 'crate': { click('.card[data-act="crateTake"]'); if (G.modal === 'crate') click('[data-act="crateSkip"]'); return true; }
       case 'victory': return click('[data-act="deeper"]');
-      case 'cart': Bot.shop(); return click('[data-act="cartNext"]');
+      case 'cart': Bot.shop(); UI.close(); return true;
       default: UI.close(); return true;
     }
   },
@@ -48,9 +48,10 @@ const Bot = {
     if (G.phase === 'cleared') {
       const rw = G.pickups.find(k => k.kind === 'reward');
       if (rw) { steer(rw.x, rw.y); return; }
-      if (!Bot._shopped) { Bot._shopped = true; Bot.shop(); }
-      if (G.room.doorsOpen && !G.modal && typeof openWaveShop !== 'undefined') { openWaveShop(); return; }
-      if (G.room.doorsOpen && G.room.doors.length) { const d = G.room.doors[0]; if (Math.hypot(p.x - d.x, p.y - d.y) > 120) { p.x = d.x; p.y = d.y + 60; } steer(d.x, d.y - 60); }
+      if ((G.run.pendingLevels > 0 || G.run.pendingKeys > 0) && typeof openLevels !== 'undefined' && !G.modal) { openLevels(); return; }
+      if (typeof Loot !== 'undefined' && G.pickups.some(k => k.kind === 'chest')) Loot.openAll();
+      if (!Bot._shopped) { Bot._shopped = true; Bot.shop(); if (typeof Powers !== 'undefined' && Powers.fuseAll && (G.run.gems || 0) > 0) Powers.fuseAll(); }
+      if (typeof skipCountdown !== 'undefined' && G.room.nextT > 0) skipCountdown();
       return;
     }
     Bot._shopped = false;

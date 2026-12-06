@@ -40,7 +40,9 @@ function arenaWave(n, opts) {
   const stage = Arena.stageOf(n);
   const rebuild = !G.room || G.room.stage !== stage || opts.rebuild;
   if (rebuild) {
+    const keep = (G.pickups || []).filter(k => k.kind === 'reward' || k.kind === 'chest');
     clearWorld();
+    G._carry = keep;
     G.room = buildRoom(n, { kind: 'wave', mut: opts.mut || null });
     if (p) { p.x = 0; p.y = 60; p.vx = 0; p.vy = 0; }
     G.cam.x = 0; G.cam.y = 0;
@@ -55,8 +57,9 @@ function arenaWave(n, opts) {
     R.curse = R.mut === 'cursed' ? pick(CURSE_POOL) : null; R.curseShown = false;
     R.shrine = null; R.hzT = 3; R.sporeAt = null;
     G.bullets = []; G.tele = []; G.spawns = [];
-    G.pickups = G.pickups.filter(k => k.kind === 'chest' || k.kind === 'ore');
+    G.pickups = G.pickups.filter(k => k.kind === 'chest' || k.kind === 'ore' || k.kind === 'reward');
   }
+  if (G._carry) { for (const k of G._carry) { const q = randomPoint(90); k.x = q.x; k.y = q.y; G.pickups.push(k); } G._carry = null; }
   const R = G.room;
   R.doors = []; R.doorsOpen = false; R.broker = null;
   p.dashT = 0; p.strikeT = 0; p.shatterWind = 0;
@@ -101,7 +104,9 @@ onCleared = function () {
   _onCleared();
   const R = G.room, r = G.run, p = G.player;
   R.doors = []; R.broker = null;
-  G.pickups = G.pickups.filter(k => k.kind !== 'reward');
+  // waves keep coming: a short breather, then the next one starts by itself
+  R.nextT = R.boss ? 4 : 2.5; R.rewardTaken = true; R.doorsOpen = true;
+  if (R._wt < 12 && !R.boss && r.room > 2) { r.momentum = R._wt < 6 ? 2 : 1; UI.toast(`Momentum: skipping ${r.momentum} wave${r.momentum > 1 ? 's' : ''}`, '#7df9ff'); }
   let choices;
   if (R.boss) choices = [{ kind: 'trove' }];
   else {
@@ -127,21 +132,21 @@ onCleared = function () {
 
 // taking one orb removes the others
 const _grantReward = grantReward;
-grantReward = function (rw) {
-  G.pickups = G.pickups.filter(k => k.kind !== 'reward');
-  _grantReward(rw);
-};
+grantReward = function (rw) { _grantReward(rw); };
 
 // after the reward chain: the shop, then the next wave
 openDoors = function () {
   const R = G.room;
-  R.doorsOpen = true;
   R.shopItems = R.shopItems || genShop(G.run.room);
   for (const k of G.pickups) if (k.kind === 'chest' || k.kind === 'ore') k.vacuum = true;
 };
-function openWaveShop() { const R = G.room; if (!R || !R.doorsOpen || G.phase !== 'cleared' || G.modal) return false; UI.openCart({ between: true }); return true; }
+// the shop opens any time; the game pauses while it is open
+function openWaveShop() { const R = G.room; if (!R || G.modal || G.state !== 'run' || G.player.dead) return false; R.shopItems = R.shopItems || genShop(G.run.room); UI.openCart({}); return true; }
 function startNextWave() {
   const r = G.run;
+  let skip = r.momentum || 0; r.momentum = 0;
+  // never skip over a boss
+  while (skip > 0 && (r.room + 1) % 5 !== 0) { r.room++; r.ore += oreScale(r.room) * 18 * r.stats.oreMult; skip--; }
   const n = r.room + 1;
   const mut = Sys.rollMut(n);
   if (Arena.stageOf(n) !== G.room.stage) {
@@ -179,3 +184,23 @@ updateRoomFlow = function (dt) {
     ring(e.x, e.y, 10, 80, 0.35, '#ffffff', 3);
   }
 };
+
+// countdown between waves; Enter starts the next one at once
+const _updateRoomFlowB = updateRoomFlow;
+updateRoomFlow = function (dt) {
+  _updateRoomFlowB(dt);
+  const R = G.room;
+  if (G.phase === 'cleared' && R && R.boss && G.run.room === CONFIG.runRooms && !G.run.won && !G.modal) { G.run.won = true; UI.openVictory(); return; }
+  if (G.phase === 'cleared' && R && R.nextT > 0 && !G.player.dead && G.fadeDir === 0) {
+    R.nextT -= dt;
+    if (R.nextT <= 0) { R.nextT = 0; startNextWave(); }
+  }
+};
+function skipCountdown() { const R = G.room; if (R && G.phase === 'cleared' && R.nextT > 0 && !G.modal) { R.nextT = 0; startNextWave(); return true; } return false; }
+
+// level-ups and keystones wait until you want them (L)
+function openLevels() {
+  const r = G.run; if (!r || G.modal || G.player.dead) return;
+  if (r.pendingLevels > 0) { r.pendingLevels--; UI.openLevelUp(rollCards(), openLevels); return; }
+  if (r.pendingKeys > 0) { r.pendingKeys--; const offers = rollKeystones(); if (offers.length) UI.openKeystones(offers, id => { r.keys.push(id); recompute(); Sfx.rankUp(); openLevels(); }); }
+}

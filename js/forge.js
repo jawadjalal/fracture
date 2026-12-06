@@ -58,7 +58,7 @@ const Forge2 = {
     for (const id of r.schem || []) { const sc = SCHEM_BY_ID[id]; if (sc && sc.apply) try { sc.apply(s, P, L); } catch (e) { } }
   },
   // interest: a share of unspent ore after every wave, capped by the wave's worth
-  interestRate() { return 0.02 * this.lv('vault') + (this.has('compound') ? 0.05 : 0); },
+  interestRate() { return Math.min(0.6, 0.02 * this.lv('vault') + (this.has('compound') ? 0.05 : 0)); },
   interestCap() { const r = G.run; return oreScale(r.room) * (30 + 25 * this.lv('vault')) * (this.has('compound') ? 3 : 1); },
   interest() { const r = G.run; const rate = this.interestRate(); if (!rate) return 0; return Math.min(r.ore * rate, this.interestCap()); },
   onWaveClear() {
@@ -99,15 +99,15 @@ const _healF = heal;
 heal = function (v) { _healF(Forge2.has('reckless') ? v * 0.5 : v); };
 // shop prices: Haggle and Miser
 const _itemPriceF = itemPrice;
-itemPrice = function (tier, n) { return Math.round(_itemPriceF(tier, n) * Math.pow(0.95, Forge2.lv('haggle')) * (Forge2.has('miser') ? 1.25 : 1)); };
+itemPrice = function (tier, n) { return Math.round(_itemPriceF(tier, n) * Math.max(0.15, Math.pow(0.95, Forge2.lv('haggle'))) * (Forge2.has('miser') ? 1.25 : 1)); };
 // rerolls: Wildcard
 const _rerollF = shopRerollCost;
 shopRerollCost = function () { return Math.round(_rerollF() * (Forge2.has('wildcard') ? 1.5 : 1) * Math.pow(0.95, Forge2.lv('haggle'))); };
 // Crucible: more offers. Wildcard: rarer offers
 const _genShopF = genShop;
-genShop = function (n) { const out = _genShopF(n); const extra = Forge2.lv('crucible'); if (extra) out.push(...rollShopItems(extra)); return out; };
+genShop = function (n) { const out = _genShopF(n); const extra = Math.min(3, Forge2.lv('crucible')); if (extra) out.push(...rollShopItems(extra)); return out; };
 const _rollShopF = rollShopItems;
-rollShopItems = function (k, minTier, boost) { return _rollShopF(k, minTier, (boost || 1) * (Forge2.has('wildcard') ? 1.8 : 1)); };
+rollShopItems = function (k, minTier, boost) { return _rollShopF(k, minTier, (boost || 1) * (Forge2.has('wildcard') ? 1.8 : 1) * (1 + 0.12 * Math.max(0, Forge2.lv('crucible') - 3))); };
 // Bounty: elites drop more chests
 const _onKillF = Sys.onKill.bind(Sys);
 Sys.onKill = function (e) { _onKillF(e); if (e.elite && Math.random() < 0.04 * Forge2.lv('bounty')) Sys.dropChest(e.x, e.y, 0); };

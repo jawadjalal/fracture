@@ -25,6 +25,7 @@
   <div class="tr">
     <div id="oreBox" class="ore"><svg viewBox="0 0 24 24" width="22" height="22" fill="#f2c14e"><path d="M12 2.4l8.3 4.8v9.6L12 21.6l-8.3-4.8V7.2z"/><path d="M12 7.2l4.2 2.4v4.8L12 16.8l-4.2-2.4V9.6z" fill="#000" fill-opacity=".3"/></svg><span id="oreVal">0</span></div>
     <div class="peak">peak hit <b id="peakVal">0</b></div>
+    <div class="gems" style="display:none"><b id="gemVal">0</b> gems</div>
   </div>
   <div id="boss" class="boss hidden">
     <div class="bhead"><span id="bossName"></span><span id="bossHp"></span></div>
@@ -34,6 +35,7 @@
     <div id="passives" class="passives"></div>
     <div id="slots" class="slots"></div>
     <div class="toolrow"><div id="tools" class="tools"></div><span id="itemCount" class="icount"></span></div>
+    <div id="odBar" class="odbar"><i id="odFill"></i><span>Overdrive <kbd>Q</kbd></span></div>
     <div class="vitals">
       <div class="lvring"><span id="lvlNum">1</span><em id="lvlPend"></em></div>
       <div class="vbars">
@@ -66,15 +68,19 @@
 <script src="js/content/items4.js"></script>
 <script src="js/content/items5.js"></script>
 <script src="js/content/items6.js"></script>
+<script src="js/content/gen_items.js"></script>
 <script src="js/content/sets.js"></script>
 <script src="js/content/sets2.js"></script>
 <script src="js/content/keystones2.js"></script>
 <script src="js/content/feats.js"></script>
 <script src="js/content/artifacts.js"></script>
+<script src="js/content/gen_artifacts.js"></script>
 <script src="js/content/boons2.js"></script>
+<script src="js/content/boons3.js"></script>
 <script src="js/content/tools.js"></script>
 <script src="js/content/tools2.js"></script>
 <script src="js/content/tools3.js"></script>
+<script src="js/content/gen_tools.js"></script>
 <script src="js/content/characters.js"></script>
 <script src="js/content/characters2.js"></script>
 <script src="js/content/characters3.js"></script>
@@ -83,6 +89,7 @@
 <script src="js/content/enemies2.js"></script>
 <script src="js/content/enemies3.js"></script>
 <script src="js/content/enemies4.js"></script>
+<script src="js/content/enemies5.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/tools.js"></script>
@@ -95,6 +102,9 @@
 <script src="js/persist.js"></script>
 <script src="js/api.js"></script>
 <script src="js/relics.js"></script>
+<script src="js/powers.js"></script>
+<script src="js/loot.js"></script>
+<script src="js/species.js"></script>
 <script src="js/light.js"></script>
 <script src="js/net.js"></script>
 <script src="js/main.js"></script>
