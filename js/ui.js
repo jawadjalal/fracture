@@ -493,7 +493,7 @@ const UI = (() => {
       <div class="tmenu">
         ${typeof RunSave !== 'undefined' && RunSave.read() ? (() => { const d = RunSave.read(), c = CHAR_BY_ID()[d.run.char]; return `<button class="btn ink big" data-act="cont">Continue: wave ${d.run.room}${c ? ' · ' + c.name.replace(/^The /, '') : ''}</button><button class="tlink" data-act="start">New descent <span class="dim">abandons the saved run</span></button>`; })() : '<button class="btn ink big" data-act="start">Descend</button>'}
         <button class="tlink" data-act="tlode">Lodestone <span class="dim">${fmt(sv.cinders)} cinders</span></button>
-        <button class="tlink ${Meta.canRebirth() || Meta.canSuper() ? 'hot' : ''}" data-act="treb">Rebirth <span class="dim">${sv.rebirths || sv.supers || sv.souls ? `${fmt(sv.souls || 0)} souls${sv.cores || sv.supers ? ` · ${fmt(sv.cores || 0)} cores` : ''}` : `reach wave ${REBIRTH_WAVE}`}</span></button>
+        <button class="tlink ${Meta.canRebirth() || Meta.canSuper() ? 'hot' : ''}" data-act="treb">Kiln and rebirth <span class="dim">${sv.rebirths || sv.supers || sv.souls ? `${fmt(sv.souls || 0)} souls${sv.cores || sv.supers ? ` · ${fmt(sv.cores || 0)} cores` : ''}` : `reach wave ${REBIRTH_WAVE}`}</span></button>
         <button class="tlink" data-act="tarts">Artifacts <span class="dim">${Object.keys(sv.artifacts || {}).length} of ${ARTIFACTS.length} · ${Relics.equipped().length}/${Relics.slots()} equipped</span></button>
         <button class="tlink" data-act="tbest">Bestiary <span class="dim">Hunter rank ${Bestiary.total()}</span></button>
         <button class="tlink" data-act="tfeats">Feats <span class="dim">${Object.keys(sv.feats || {}).length} of ${FEATS.length}</span></button>
@@ -513,7 +513,7 @@ const UI = (() => {
     actions.tfeats = () => { close(); openFeats(); };
     actions.tarts = () => { close(); openArtifacts(); };
     actions.tbest = () => { close(); openBestiary(); };
-    actions.treb = () => { close(); openRebirth(); };
+    actions.treb = () => { close(); openRebirth(Meta.canRebirth() || (G.save.rebirths || G.save.supers) ? 'soul' : 'kiln'); };
     actions.tacct = () => { close(); openAccount(); };
     actions.ttog = () => { sv.sound = !sv.sound; Sfx.setSound(sv.sound); writeSave(); title(); };
   }
@@ -586,7 +586,7 @@ const UI = (() => {
             <select id="bulkTier">${ITEM_TIER.slice(0, 8).map((t, i) => `<option value="${i}" ${i === (G.save.bulkTier || 0) ? 'selected' : ''}>${i ? t.name + ' and up' : 'Any rarity'}</option>`).join('')}</select>
             <label class="bchk"><input type="checkbox" id="bulkTools" ${G.save.bulkTools === false ? '' : 'checked'}> tools</label>
             <button class="btn ghost" data-act="cartBulk" data-n="10">×10</button><button class="btn ghost" data-act="cartBulk" data-n="100">×100</button><button class="btn ghost" data-act="cartBulk" data-n="100000">Until broke</button></div>
-          <div class="mfoot"><button class="btn ghost" data-act="cartReroll">Reroll ${svgIcon('ore', '#f2c14e', 13)} ${fmt(rc)}</button><button class="btn ghost" data-act="cartForge">Forge <span class="dim">F</span></button><span class="hint">1 to ${R.shopItems.length} buy · R reroll · Tab inventory</span>${between ? `<button class="btn ink big" data-act="cartNext">Wave ${r.room + 1} <span class="dim">Enter</span></button>` : ''}</div>
+          <div class="mfoot"><button class="btn ghost" data-act="cartReroll">Reroll ${svgIcon('ore', '#f2c14e', 13)} ${fmt(rc)}</button><button class="btn ghost" data-act="cartForge">Forge <span class="dim">F</span></button><span class="fqty" title="Copies bought per click">${[1, 10, 100, 1e6].map(q => `<button class="${(G.save.shopQty || 1) === q ? 'on' : ''}" data-act="sqty" data-q="${q}">${q === 1e6 ? 'Max' : '×' + q}</button>`).join('')}</span><span class="hint">1 to ${R.shopItems.length} buy · X cycles amount · R reroll · Tab inventory</span>${between ? `<button class="btn ink big" data-act="cartNext">Wave ${r.room + 1} <span class="dim">Enter</span></button>` : ''}</div>
         </div>
         <aside class="panel hades shopside">
           <div class="sidecta">
@@ -608,6 +608,7 @@ const UI = (() => {
         const n = parseInt(e.key, 10);
         if (n >= 1 && n <= R.shopItems.length) { actions.cartBuy({ i: n - 1 }); return true; }
         if (e.code === 'KeyR') { actions.cartReroll(); return true; }
+        if (e.code === 'KeyX') { const qs = [1, 10, 100, 1e6], q = G.save.shopQty || 1; actions.sqty({ q: qs[(qs.indexOf(q) + 1) % qs.length] }); return true; }
         if (e.code === 'KeyB') { actions.cartAll(); return true; }
         if (e.code === 'Tab') { e.preventDefault(); close(); openInventory(() => openCart(opts)); return true; }
         if (between && (e.code === 'Enter' || e.code === 'Space')) { actions.cartNext(); return true; }
@@ -621,9 +622,20 @@ const UI = (() => {
       const o = R.shopItems[+ds.i];
       if (!o || o.sold || r.ore < o.price) { Sfx.deny(); return; }
       if (o.kind === 'tool' && !canTakeTool(o.id, o.tier)) { toast('Tool belt full: sell one or buy a matching tier', '#ff7d8a'); Sfx.deny(); return; }
-      if (!takeOffer(o)) { toast('You already own the most of that', '#ff7d8a'); Sfx.deny(); return; }
-      r.ore -= o.price; o.sold = true; o.locked = false; Sfx.buy(10 + o.tier * 5); restock(); render();
+      // buy as many copies as the amount toggle says (tools: one), while ore lasts
+      const want = o.kind === 'tool' ? 1 : (G.save.shopQty || 1);
+      let got = 0, spent = 0;
+      G.batch = want > 1;
+      while (got < want && r.ore >= o.price) {
+        if (!takeOffer(Object.assign({}, o))) break;
+        r.ore -= o.price; spent += o.price; got++;
+      }
+      if (G.batch) { G.batch = false; recompute(); }
+      if (!got) { toast('You already own the most of that', '#ff7d8a'); Sfx.deny(); return; }
+      if (got > 1) { const it = ITEM_BY_ID()[o.id]; toast(`Bought ${got}× ${it ? it.name : 'item'} for ${fmt(spent)} ore`, ITEM_TIER[o.tier].color); }
+      o.sold = true; o.locked = false; Sfx.buy(10 + o.tier * 5); restock(); render();
     };
+    actions.sqty = ds => { G.save.shopQty = +ds.q; writeSave(); render(); };
     // sold slots refill at once, so the shop never runs dry
     const restock = () => { for (let i = 0; i < R.shopItems.length; i++) if (R.shopItems[i].sold) { const o = rollShopItems(1)[0]; if (o) R.shopItems[i] = o; } };
     // bulk: buy what passes the filter, reroll, repeat
@@ -856,32 +868,41 @@ const UI = (() => {
     const sv = G.save;
     tab = tab || (sv.supers || Meta.canSuper() ? (tab || 'soul') : 'soul');
     const upRow = (kind, u) => {
-      const l = kind === 'soul' ? Meta.su(u.id) : Meta.cu(u.id), max = l >= u.max, c = max ? 0 : u.cost(l);
-      const have = kind === 'soul' ? sv.souls || 0 : sv.cores || 0;
-      return `<button class="rup ${max ? 'max' : have >= c ? 'can' : ''}" data-act="rbuy" data-k="${kind}" data-id="${u.id}"><b>${u.name}</b><span>${l ? u.line(l) : 'Not taken'}</span><em>${max ? 'Max' : `${l ? 'Next: ' + u.line(l + 1) + ' · ' : ''}${fmt(c)} ${kind === 'soul' ? 'souls' : 'cores'}`}</em><i>${l}/${u.max}</i></button>`;
+      const l = kind === 'soul' ? Meta.su(u.id) : kind === 'kiln' ? Kiln.lv(u.id) : Meta.cu(u.id), max = l >= u.max, c = max ? 0 : u.cost(l);
+      const have = kind === 'soul' ? sv.souls || 0 : kind === 'kiln' ? sv.cinders || 0 : sv.cores || 0;
+      const cur = kind === 'soul' ? 'souls' : kind === 'kiln' ? 'cinders' : 'cores';
+      return `<button class="rup ${max ? 'max' : have >= c ? 'can' : ''}" data-act="rbuy" data-k="${kind}" data-id="${u.id}"><b>${u.name}</b><span>${l ? u.line(l) : 'Not taken'}</span><em>${max ? 'Max' : `${l ? 'Next: ' + u.line(l + 1) + ' · ' : ''}${fmt(c)} ${cur}`}</em><i>${u.max === Infinity ? 'Lv ' + fmt(l) : l + '/' + u.max}</i></button>`;
     };
     const souls = Meta.soulsFor(), cores = Meta.coresFor();
-    const body = tab === 'soul' ? `
+    const body = tab === 'kiln' ? `
+      <div class="rhead">
+        <div class="rcur kiln"><span>Cinders</span><b>${fmt(sv.cinders || 0)}</b></div>
+        <div class="rinfo"><p>The Kiln never resets and never caps. Every level costs more cinders, and every level counts forever. Deep runs pay exponentially more cinders.</p>
+          <p class="dim">Cinders from depth: ×${fmt(Kiln.depthMult(sv.deepest || 1))} at your deepest wave (${sv.deepest || 0})</p></div>
+        <button class="btn ink big" data-act="rmax" data-k="kiln">Spend all cinders</button>
+      </div>
+      <div class="rgrid">${KILN.map(u => upRow('kiln', u)).join('')}</div>` : tab === 'soul' ? `
       <div class="rhead">
         <div class="rcur soul"><span>Souls</span><b>${fmt(sv.souls || 0)}</b></div>
         <div class="rinfo"><p>Rebirth resets your Cinders and the Lodestone. You keep delvers, levels, feats, Gloom and Souls. Each rebirth also gives a permanent ×1.25 damage, ×1.15 ore and ×1.1 cinders, stacking forever.</p>
           <p class="dim">Rebirths ${sv.rebirths || 0} · best wave since last rebirth ${sv.bestSince || 0} · cinders since ${fmt(sv.cindersSince || 0)}</p></div>
         <button class="btn ink big" data-act="rgo" ${souls ? '' : 'disabled'}>${souls ? `Rebirth for ${fmt(souls)} souls` : `Reach wave ${REBIRTH_WAVE}`}</button>
       </div>
-      <div class="rgrid">${SOUL_UPS.map(u => upRow('soul', u)).join('')}</div>` : `
+      <div class="mfoot"><button class="btn ghost" data-act="rmax" data-k="soul">Spend all souls</button></div><div class="rgrid">${SOUL_UPS.map(u => upRow('soul', u)).join('')}</div>` : `
       <div class="rhead">
         <div class="rcur core"><span>Cores</span><b>${fmt(sv.cores || 0)}</b></div>
         <div class="rinfo"><p>Super rebirth resets your Souls, soul upgrades and rebirths as well. Each one gives a permanent ×3 damage, ×1.5 HP and ×2 souls, stacking forever.</p>
           <p class="dim">Super rebirths ${sv.supers || 0} · needs ${SUPER_REBIRTHS} rebirths (you have ${sv.rebirths || 0})</p></div>
         <button class="btn ink big" data-act="rsuper" ${cores ? '' : 'disabled'}>${cores ? `Super rebirth for ${fmt(cores)} cores` : `${SUPER_REBIRTHS} rebirths needed`}</button>
       </div>
-      <div class="rgrid">${CORE_UPS.map(u => upRow('core', u)).join('')}</div>`;
+      <div class="mfoot"><button class="btn ghost" data-act="rmax" data-k="core">Spend all cores</button></div><div class="rgrid">${CORE_UPS.map(u => upRow('core', u)).join('')}</div>`;
     open('rebirth', `<div class="panel xwide hades rebirth">
-      <div class="mhead between"><div><h2>Rebirth</h2><p>Your power outside the mountain: damage ×${fmt(Meta.dmgMult())}, HP ×${fmt(Meta.hpMult())}, ore ×${fmt(Meta.oreMult())}, cinders ×${fmt(Meta.cinderMult())}${Meta.waveSkip() ? `, start at wave ${1 + Meta.waveSkip()}` : ''}.</p></div><button class="btn ghost" data-act="rback">Back</button></div>
-      <div class="ftabs"><button class="ftab ${tab === 'soul' ? 'on' : ''}" data-act="rtab" data-t="soul">Rebirth</button><button class="ftab ${tab === 'core' ? 'on' : ''}" data-act="rtab" data-t="core">Super rebirth ${sv.supers || Meta.canSuper() ? '' : '<span class="dim">locked</span>'}</button></div>
+      <div class="mhead between"><div><h2>Kiln and rebirth</h2><p>Your power outside the mountain: damage ×${fmt(Meta.dmgMult() * Kiln.dmg())}, HP ×${fmt(Meta.hpMult())}, ore ×${fmt(Meta.oreMult())}, cinders ×${fmt(Meta.cinderMult())}${Meta.waveSkip() ? `, start at wave ${1 + Meta.waveSkip()}` : ''}.</p></div><button class="btn ghost" data-act="rback">Back</button></div>
+      <div class="ftabs"><button class="ftab ${tab === 'kiln' ? 'on' : ''}" data-act="rtab" data-t="kiln">Kiln</button><button class="ftab ${tab === 'soul' ? 'on' : ''}" data-act="rtab" data-t="soul">Rebirth</button><button class="ftab ${tab === 'core' ? 'on' : ''}" data-act="rtab" data-t="core">Super rebirth ${sv.supers || Meta.canSuper() ? '' : '<span class="dim">locked</span>'}</button></div>
       ${body}
     </div>`, e => { if (e.code === 'Escape') actions.rback(); return true; }, 'modal dim');
     actions.rtab = ds => openRebirth(ds.t);
+    actions.rmax = ds => { const n = Kiln.spendAll(ds.k); if (n) { toast(`Bought ${fmt(n)} levels`, '#ff9f43'); Sfx.rankUp ? Sfx.rankUp() : Sfx.pick(); } else Sfx.deny(); openRebirth(tab); };
     actions.rbuy = ds => { if (Meta.buy(ds.k, ds.id)) { Sfx.rankUp ? Sfx.rankUp() : Sfx.pick(); } else Sfx.deny(); openRebirth(tab); };
     actions.rgo = () => { const g = Meta.rebirth(); if (g) { Sfx.levelUp && Sfx.levelUp(); toast(`Reborn. +${fmt(g)} souls`, '#ff9f43'); } openRebirth('soul'); };
     actions.rsuper = () => { const g = Meta.superRebirth(); if (g) { Sfx.levelUp && Sfx.levelUp(); toast(`Super rebirth. +${fmt(g)} cores`, '#7df9ff'); } openRebirth('core'); };

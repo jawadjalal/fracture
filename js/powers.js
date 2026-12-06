@@ -38,7 +38,7 @@ makeEnemy = function (type, x, y, elite) {
     const v = VARIANTS[Math.min(VARIANTS.length - 1, tier - 1)], extra = Math.max(0, tier - VARIANTS.length);
     e.variant = v;
     e.hp = Math.min(1e300, e.hp * v.hp * Math.pow(2, extra)); e.maxHp = e.hp;
-    e.dmg = Math.min(1e300, e.dmg * v.dmg * Math.pow(1.3, extra));
+    e.dmg = Math.min(1e300, e.dmg * v.dmg * Math.pow(1.05, extra));
     e.speed *= v.spd;
     // deep down, plain foes can carry affixes too
     if (!e.elite && !e.affix && Math.random() < Math.min(0.5, 0.06 * tier)) { e.affix = [pick(AFFIX_IDS)]; if (e.affix[0] === 'hasted') e.speed *= 1.35; if (e.affix[0] === 'shielded') { e.shield = e.maxHp * 0.6; e.shieldMax = e.shield; } }

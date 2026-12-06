@@ -6,14 +6,15 @@
 const PROC_TIER_NAMES = ['Transcendent', 'Eternal', 'Sovereign', 'Ascendant', 'Paradox', 'Omega', 'Infinite', 'Singular', 'Apex', 'Unwritten'];
 const PROC_TIER_COLORS = ['#ffd6f9', '#b4fffa', '#ffef9a', '#c9b8ff', '#ff9e7a', '#9affc9', '#ff6bd5', '#7ab8ff', '#fff2c4', '#e6e6ff'];
 (function () {
-  for (let i = 0; ITEM_TIER.length < 40; i++) {
+  const ROMAN = ['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+  for (let i = 0; ITEM_TIER.length < 100; i++) {
     const cycle = Math.floor(i / PROC_TIER_NAMES.length), nm = PROC_TIER_NAMES[i % PROC_TIER_NAMES.length];
     const last = ITEM_TIER[ITEM_TIER.length - 1];
-    ITEM_TIER.push({ name: cycle ? `${nm} ${['', 'II', 'III', 'IV'][cycle] || cycle + 1}` : nm, color: PROC_TIER_COLORS[i % PROC_TIER_COLORS.length], price: Math.round(last.price * 1.9), proc: true });
+    ITEM_TIER.push({ name: cycle ? `${nm} ${ROMAN[cycle] || cycle + 1}` : nm, color: PROC_TIER_COLORS[(i + cycle) % PROC_TIER_COLORS.length], price: Math.round(last.price * (i < 10 ? 1.9 : 1.6)), proc: true });
   }
   // chests past Fractured: one more tier each time three fuse
   const CN = ['Astral', 'Abyssal', 'Sovereign', 'Paradox', 'Omega', 'Infinite', 'Singular', 'Apex', 'Unwritten', 'Beyond'];
-  for (let i = 0; CHESTS.length < 40; i++) {
+  for (let i = 0; CHESTS.length < 100; i++) {
     const prev = CHESTS[CHESTS.length - 1], cyc = Math.floor(i / CN.length);
     CHESTS.push({ name: `${CN[i % CN.length]} chest${cyc ? ' ' + (cyc + 1) : ''}`, color: PROC_TIER_COLORS[i % PROC_TIER_COLORS.length], min: Math.min(9, prev.min + 1), boost: prev.boost * 1.7, proc: i + 1 });
   }
@@ -36,7 +37,10 @@ const Loot = {
     for (let k = 0; k < n * 4 && donors.length < n; k++) { const d = pickR(base); if (d && !donors.includes(d)) donors.push(d); }
     const mult = Math.pow(1.45, Math.max(0, tier - 10)) * (1.2 + rnd() * 0.6);
     const stats = {};
-    for (const d of donors) for (const k in (d.stats || {})) if (d.stats[k] > 0) stats[k] = (stats[k] || 0) + d.stats[k] * mult;
+    // damage-type stats scale freely; capped-feeling stats (HP, crit, dodge, luck, speed...) grow gently
+    const gentle = Math.min(12, 1 + 0.12 * Math.max(0, tier - 10));
+    const GENTLE = { maxHp: 1, regen: 1, lifesteal: 1, atkSpeed: 1, crit: 1, range: 1, armor: 1, dodge: 1, speed: 1, luck: 1 };
+    for (const d of donors) for (const k in (d.stats || {})) if (d.stats[k] > 0) stats[k] = (stats[k] || 0) + d.stats[k] * (GENTLE[k] ? gentle : mult);
     for (const k in stats) stats[k] = Math.round(stats[k] * 10) / 10;
     const hooks = {};
     for (const d of donors) for (const h in (d.hooks || {})) {
@@ -47,7 +51,7 @@ const Loot = {
     const it = {
       id, proc: true, tier, tags, stats, hooks,
       name: `${pickR(PX_PRE)} ${pickR(PX_NOUN)} ${pickR(PX_SUF)}`,
-      text: `Forged from ${donors.map(d => d.name).join(', ')}. Their stats ×${mult.toFixed(1)}, all their effects at once.`,
+      text: `Forged from ${donors.map(d => d.name).join(', ')}. Their power ×${fmt(mult)}, all their effects at once.`,
     };
     ITEMS.push(it);
     return it;
@@ -155,6 +159,15 @@ Sys.tick = function (dt) { _sysTickL(dt); Loot.fuseTick(dt); };
 // never offer something you can't take: tools while the belt is full get rerolled into items
 const _rollOfferL = rollOffer;
 rollOffer = function (n, minTier, boost) {
+  // deep or lucky: a procedural rarity straight off the shelf
+  const luck = (G.run && G.run.stats && G.run.stats.luck) || 0;
+  const pc = Math.min(0.3, Math.max(0, n - 5) * 0.003 * (boost || 1) * (1 + Math.max(0, luck) / 100));
+  if (pc > 0 && Math.random() < pc) {
+    // how far past Absolute it can go grows with depth and luck; each step up is a coin flip
+    let t = 11; const cap = Math.min(ITEM_TIER.length, 11 + Math.floor(n / 5) + Math.floor(Math.max(0, luck) / 40) + Math.floor((boost || 1) / 2));
+    while (t < cap && Math.random() < 0.6) t++;
+    return Loot.offer(t);
+  }
   let o = null;
   for (let i = 0; i < 10; i++) { o = _rollOfferL(n, minTier, boost); if (!o || o.kind !== 'tool' || canTakeTool(o.id, o.tier)) return o; }
   return null;
@@ -178,3 +191,15 @@ RunSave.resume = function () {
   if (d && d.run && d.run.procItems) for (const [t, s] of d.run.procItems) Loot.build(t, s);
   return _resumeL();
 };
+
+// ---------- boon rarities past Primordial ----------
+(function () {
+  const names = ['Transcendent', 'Eternal', 'Sovereign', 'Ascendant', 'Paradox', 'Omega', 'Infinite', 'Singular', 'Apex', 'Unwritten', 'Beyond', 'Worldbreaker', 'Starforged', 'Godvein', 'The First Crack', 'The Last Crack'];
+  names.forEach((nm, i) => { const prev = RARITY[RARITY.length - 1]; RARITY.push({ name: nm, mult: +(prev.mult * 1.2).toFixed(2), color: PROC_TIER_COLORS[i % PROC_TIER_COLORS.length] }); RARITY_IDX.push(RARITY.length - 1); });
+  const base = rarityWeights;
+  rarityWeights = function (n, luck) {
+    const w = base(n, luck).slice(0, 8), L = 1 + Math.max(-0.9, (luck || 0) / 100);
+    for (let i = 0; i < RARITY.length - 8; i++) w.push((0.0004 + Math.max(0, n - 15) * 0.0016) * Math.pow(L, 5 + i * 0.5) * Math.pow(0.55, i));
+    return w;
+  };
+})();

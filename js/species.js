@@ -88,15 +88,7 @@ const Species = {
     if (this.has(e, 'volatile')) { const x = e.x, y = e.y, dmg = Math.round(e.dmg * 1.5); teleCircle(x, y, 90, 0.9, () => { const p = G.player; if (!p.dead && Math.hypot(p.x - x, p.y - y) < 90 + p.r) hurtPlayer(dmg, { x, y }); burst(x, y, 14, '#ff7a3d', 280, 'debris'); }, '255,122,61'); }
     if (this.has(e, 'spiked')) radial(e.x, e.y, 8, 200, Math.round(e.dmg * 0.5), rand(0, TAU), '#ff4d6d');
     if (this.has(e, 'gilded')) for (let i = 0; i < 4; i++) G.pickups.push({ kind: 'ore', val: oreScale(n) * 1.5 * G.run.stats.oreMult, x: e.x, y: e.y, vx: rand(-200, 200), vy: rand(-200, 200), t: 0 });
-    if (this.has(e, 'echoing') && !e.echoed) {
-      const x = e.x, y = e.y, sp = e.species, mh = e.maxHp;
-      setTimeout(() => {
-        if (G.state !== 'run' || G.phase !== 'combat') return;
-        G._noSpecies = true; const m = makeEnemy(sp.base, x, y, false); G._noSpecies = false;
-        Species.apply(m, sp); m.echoed = true; m.hp = m.maxHp = mh * 0.4; m.spawnT = 0.4; m.alpha = 0.7;
-        G.enemies.push(m); ring(x, y, 10, 80, 0.4, '#e6e6ff', 4);
-      }, 1200);
-    }
+    if (this.has(e, 'echoing') && !e.echoed && G.room) (G.room.echoQ = G.room.echoQ || []).push({ t: 1.2, x: e.x, y: e.y, sp: e.species, mh: e.maxHp });
   },
 };
 
@@ -114,6 +106,19 @@ const _tickEnemyS = Sys.tickEnemy.bind(Sys);
 Sys.tickEnemy = function (e, dt) { _tickEnemyS(e, dt); if (e.traits && !e.dead) Species.tick(e, dt); };
 const _onKillS = Sys.onKill.bind(Sys);
 Sys.onKill = function (e) { _onKillS(e); Species.onDeath(e); if (e.species) { const b = G.save.speciesSeen || (G.save.speciesSeen = {}); b[e.species.id] = (b[e.species.id] || 0) + 1; } };
+// echoes come back on game time, inside the wave they died in
+Species.echoTick = function (dt) {
+  const R = G.room; if (!R || !R.echoQ || !R.echoQ.length) return;
+  if (G.phase !== 'combat') { R.echoQ.length = 0; return; }
+  for (let i = R.echoQ.length - 1; i >= 0; i--) {
+    const q = R.echoQ[i]; q.t -= dt; if (q.t > 0) continue; R.echoQ.splice(i, 1);
+    G._noSpecies = true; const m = makeEnemy(q.sp.base, q.x, q.y, false); G._noSpecies = false;
+    Species.apply(m, q.sp); m.echoed = true; m.hp = m.maxHp = q.mh * 0.4; m.spawnT = 0.4; m.alpha = 0.7;
+    G.enemies.push(m); ring(q.x, q.y, 10, 80, 0.4, '#e6e6ff', 4);
+  }
+};
+const _sysTickS = Sys.tick.bind(Sys);
+Sys.tick = function (dt) { _sysTickS(dt); Species.echoTick(dt); };
 const _drawAffixS = Sys.drawAffix.bind(Sys);
 Sys.drawAffix = function (ctx, e) {
   _drawAffixS(ctx, e);

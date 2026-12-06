@@ -166,8 +166,10 @@ Sys.openChest = function (k) { _openChestR(k); if (k.tier >= 2 && Math.random() 
 const _enemyPoolR = enemyPool;
 enemyPool = function (n) {
   const base = _enemyPoolR(n).filter(t => !(ENEMIES[t] && (ENEMIES[t].minWave || (ENEMIES[t].biomes && ENEMIES[t].biomes.length === 0 && !BIOMES.some(b => b.pool.includes(t))))));
-  const deep = Object.keys(ENEMIES).filter(k => ENEMIES[k].minWave && ENEMIES[k].minWave <= n && ENEMY_AI[k]);
+  // a handful of deep foes per wave (newest unlocks favoured) so biomes keep their identity
+  const all = Object.keys(ENEMIES).filter(k => ENEMIES[k].minWave && ENEMIES[k].minWave <= n && ENEMY_AI[k]);
+  const recent = all.filter(k => ENEMIES[k].minWave > n - 40), deep = shuffle(recent).slice(0, 4).concat(shuffle(all).slice(0, 4));
   return base.concat(deep, deep);
 };
 const _sysPoolR = Sys.pool.bind(Sys);
-Sys.pool = function (n, idx) { const p = _sysPoolR(n, idx); if (!p) return p; const deep = Object.keys(ENEMIES).filter(k => ENEMIES[k].minWave && ENEMIES[k].minWave <= n && ENEMY_AI[k]); return p.concat(deep); };
+Sys.pool = function (n, idx) { const p = _sysPoolR(n, idx); if (!p) return p; const deep = shuffle(Object.keys(ENEMIES).filter(k => ENEMIES[k].minWave && ENEMIES[k].minWave <= n && ENEMY_AI[k])).slice(0, 6); return p.concat(deep); };

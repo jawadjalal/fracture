@@ -25,7 +25,7 @@ const G = {
 
 // ---------------- save ----------------
 const SAVE_KEY = 'fracture.save.v1';
-function defaultSave() { return { cinders: 0, meta: {}, best: 0, peak: 0, runs: 0, wins: 0, deepest: 0, sound: true, music: true, shake: true, mastery: {}, pacts: {}, bosses: 0, kills: 0, charWins: {}, lastChar: 'delver', maxHeat: 0, seen: {}, souls: 0, cores: 0, rebirths: 0, supers: 0, soulUps: {}, coreUps: {}, cindersSince: 0, soulsSince: 0, bestSince: 0, grudge: 0, heirloom: null, gloom: 0, gloomMax: 0, charGloom: {}, charXp: {}, feats: {}, runsAt: {} }; }
+function defaultSave() { return { cinders: 0, meta: {}, best: 0, peak: 0, runs: 0, wins: 0, deepest: 0, sound: true, music: true, shake: true, mastery: {}, pacts: {}, bosses: 0, kills: 0, charWins: {}, lastChar: 'delver', maxHeat: 0, seen: {}, souls: 0, cores: 0, rebirths: 0, supers: 0, soulUps: {}, coreUps: {}, cindersSince: 0, soulsSince: 0, bestSince: 0, grudge: 0, heirloom: null, gloom: 0, gloomMax: 0, charGloom: {}, charXp: {}, feats: {}, runsAt: {}, shopQty: 1, kiln: {} }; }
 function lodeSpent() { let t = 0; for (const m of LODESTONE) { const l = G.save.meta[m.id] || 0; for (let i = 0; i < l; i++) t += m.costs[i]; } return t; }
 function charUnlocked(c) { return !c.unlock || (() => { try { return !!c.unlock.test(G.save); } catch (e) { return false; } })(); }
 function persist() { writeSave(); if (typeof Net !== 'undefined') Net.pushSave(G.save); }
@@ -41,10 +41,12 @@ function sanitiseSave(raw) {
   d.gloomMax = Math.floor(num(raw.gloomMax, GLOOM_MAX)); d.gloom = Math.min(d.gloomMax, Math.floor(num(raw.gloom, GLOOM_MAX)));
   d.charGloom = map(raw.charGloom, GLOOM_MAX); d.charXp = map(raw.charXp); d.feats = map(raw.feats, 1); d.runsAt = map(raw.runsAt);
   for (const k of ['souls', 'cores', 'rebirths', 'supers', 'cindersSince', 'soulsSince', 'bestSince']) d[k] = num(raw[k]);
-  d.soulUps = map(raw.soulUps, 100); d.coreUps = map(raw.coreUps, 100);
+  d.soulUps = map(raw.soulUps, 1e9); d.coreUps = map(raw.coreUps, 1e9); d.kiln = map(raw.kiln, 1e9);
   d.artifacts = map(raw.artifacts, 5); d.bestiary = map(raw.bestiary);
   d.artEquip = Array.isArray(raw.artEquip) ? raw.artEquip.filter(x => typeof x === 'string' && /^[a-z0-9_]{1,40}$/.test(x)).slice(0, 6) : [];
   d.grudge = Math.floor(num(raw.grudge, 10)); d.heirloom = typeof raw.heirloom === 'string' && /^[a-z0-9_]{1,40}$/.test(raw.heirloom) ? raw.heirloom : null;
+  const q = v => [1, 10, 100, 1e6].includes(Number(v)) ? Number(v) : 1;
+  d.shopQty = q(raw.shopQty); d.forgeQty = q(raw.forgeQty); d.bulkTier = Math.floor(num(raw.bulkTier, 7)); d.bulkTools = bool(raw.bulkTools, true);
   d.lastChar = typeof raw.lastChar === 'string' && /^[a-z0-9_]{1,40}$/.test(raw.lastChar) ? raw.lastChar : d.lastChar;
   return d;
 }
@@ -54,7 +56,7 @@ function mergeSaves(a, b) {
   const base = (b.runs > a.runs || (b.runs === a.runs && b.cinders > a.cinders)) ? b : a, o = base === a ? b : a;
   const m = Object.assign({}, base);
   for (const k of ['peak', 'deepest', 'wins', 'bosses', 'kills', 'maxHeat', 'runs', 'gloomMax', 'rebirths', 'supers']) m[k] = Math.max(a[k], b[k]);
-  for (const k of ['meta', 'mastery', 'charWins', 'seen', 'charGloom', 'charXp', 'feats', 'runsAt', 'artifacts', 'bestiary']) { m[k] = Object.assign({}, base[k]); for (const x in o[k]) m[k][x] = Math.max(m[k][x] || 0, o[k][x]); }
+  for (const k of ['meta', 'mastery', 'charWins', 'seen', 'charGloom', 'charXp', 'feats', 'runsAt', 'artifacts', 'bestiary', 'kiln']) { m[k] = Object.assign({}, base[k]); for (const x in o[k]) m[k][x] = Math.max(m[k][x] || 0, o[k][x]); }
   return m;
 }
 function loadSave() { try { return sanitiseSave(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { } return defaultSave(); }
@@ -118,7 +120,7 @@ function computePrimary() {
     const tagCount = {};
     for (const id of r.items) { const it = ib[id]; if (it && it.tags) for (const t of new Set(it.tags)) tagCount[t] = (tagCount[t] || 0) + 1; }
     for (const st of SETS) {
-      const n = tagCount[st.tag] || 0; let best = null;
+      const n = st.tags && st.tags.length > 1 ? r.items.reduce((a, id) => { const it = ib[id]; return a + (it && it.tags && st.tags.every(t => it.tags.includes(t)) ? 1 : 0); }, 0) : tagCount[st.tag] || 0; let best = null;
       for (const tier of st.tiers) if (n >= tier.need) best = tier;
       r.sets.push({ set: st, n, tier: best });
       if (best) addStats(P, best.stats);
@@ -427,7 +429,7 @@ function spawnBoss() {
   const key = BIOMES[R.bi].boss;
   const bd = BOSSES[key];
   const sc = scaleFor(n);
-  const hp = bd.hp * sc * (1 + Math.max(0, n - 5) / 4) * (1 + 0.5 * pact('stone')) * (pact('tyrant') ? 2 : 1) * (1 + gloomFx().hp) * (1 + gloomFx().boss) * (n <= 5 ? 0.7 : n <= 10 ? 0.85 : 1);
+  const hp = bd.hp * sc * (1 + Math.max(0, n - 5) / 4) * (1 + 0.5 * pact('stone')) * (pact('tyrant') ? 2 : 1) * (1 + gloomFx().hp) * (1 + gloomFx().boss) * (n <= 5 ? 0.5 : n <= 10 ? 0.75 : 1);
   const e = {
     type: 'boss', key, d: bd, boss: true, x: 0, y: -R.H / 4, vx: 0, vy: 0, r: bd.r, hp, maxHp: hp, elite: false,
     speed: bd.speed, dmg: Math.round((11 + n * 0.6) * (1 + 0.3 * pact('teeth')) * (1 + gloomFx().dmg) * (n <= 10 ? 0.8 : 1)), state: 'idle', t: 1.4, flash: 0, kbx: 0, kby: 0,

@@ -19,7 +19,7 @@ for (const w of [61, 121, 201, 321, 501]) {
   const res = await page.evaluate(async w => {
     UI.close(); newRun('delver'); G.god = true; G.run.forge.edge = 4000; G.run.forge.temper = 2000; recompute(); G.run.room = w; arenaWave(w, { rebuild: true });
     let t = 0; const types = new Set(); let cleared = 0, last = w;
-    while (t < 120) { if (G.modal) { Bot.modal(); continue; } Bot.tick(); update(1 / 60); t += 1 / 60; for (const e of G.enemies) if (e.type && e.type.startsWith('abyss')) types.add(e.type); if (G.run.room !== last) { cleared++; last = G.run.room; } if ((t * 60 | 0) % 600 === 0) await new Promise(r => setTimeout(r, 0)); }
+    while (t < 60) { if (G.modal) { Bot.modal(); continue; } Bot.tick(); update(1 / 60); t += 1 / 60; for (const e of G.enemies) if (e.type && e.type.startsWith('abyss')) types.add(e.type); if (G.run.room !== last) { cleared++; last = G.run.room; } if ((t * 60 | 0) % 600 === 0) await new Promise(r => setTimeout(r, 0)); }
     return { start: w, now: G.run.room, cleared, abyss: [...types], enemies: G.enemies.length, phase: G.phase };
   }, w);
   console.log('DEEP', JSON.stringify(res));

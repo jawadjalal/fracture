@@ -79,7 +79,7 @@ const Bot = {
     let t = 0, roomStart = 0, lastRoom = 1;
     const origEnd = endRun;
     let ended = false;
-    window.endRun = v => { ended = true; res.died = G.run.room; };
+    window.endRun = v => { ended = true; res.died = G.run.room; res.reason = 'endRun ' + v; };
     try {
       while (t < o.maxSec && !ended) {
         if (G.modal) { Bot.modal(); continue; }
@@ -88,9 +88,10 @@ const Bot = {
         if (G.run.room !== lastRoom) {
           res.rooms.push({ n: lastRoom, sec: Math.round(t - roomStart), hp: Math.round(G.player.hp / G.player.maxHp * 100), lvl: G.run.level, items: G.run.items.length, tools: G.run.tools.map(x => x.tier).join(''), peak: fmt(G.run.peak) });
           roomStart = t; lastRoom = G.run.room;
-          if (G.run.room > o.rooms) break;
+          if (G.run.room > o.rooms) { res.reason = 'rooms'; break; }
         }
-        if (G.phase === 'dying') { res.died = G.run.room; break; }
+        if (t - roomStart > 100 && !(res.stalls || []).some(x => x.n === G.run.room)) (res.stalls = res.stalls || []).push({ n: G.run.room, phase: G.phase, modal: G.modal, en: G.enemies.filter(e => !e.dead).slice(0, 5).map(e => `${e.boss ? 'BOSS ' : ''}${e.type} ${(e.hp / e.maxHp).toFixed(2)}${e.hidden ? ' hidden' : ''} @${Math.round(e.x)},${Math.round(e.y)}`), spawns: (G.spawns || []).length });
+        if (G.phase === 'dying') { res.died = G.run.room; res.reason = 'dying'; break; }
         if ((t * 60 | 0) % 600 === 0) await new Promise(r => setTimeout(r, 0));
       }
     } finally {
@@ -98,7 +99,7 @@ const Bot = {
       G.god = false; G.save = Object.assign(defaultSave(), JSON.parse(saved)); writeSave();
       UI.close(); G.state = 'title'; UI.title();
     }
-    res.sec = Math.round(t);
+    res.sec = Math.round(t); if (!res.reason) res.reason = t >= o.maxSec ? 'maxSec' : 'other state=' + G.state + ' modal=' + G.modal;
     Bot.log.push(res);
     return res;
   },
