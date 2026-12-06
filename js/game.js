@@ -29,7 +29,28 @@ function defaultSave() { return { cinders: 0, meta: {}, best: 0, peak: 0, runs: 
 function lodeSpent() { let t = 0; for (const m of LODESTONE) { const l = G.save.meta[m.id] || 0; for (let i = 0; i < l; i++) t += m.costs[i]; } return t; }
 function charUnlocked(c) { return !c.unlock || (() => { try { return !!c.unlock.test(G.save); } catch (e) { return false; } })(); }
 function persist() { writeSave(); if (typeof Net !== 'undefined') Net.pushSave(G.save); }
-function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) return Object.assign(defaultSave(), s); } catch (e) { } return defaultSave(); }
+// Saves come from localStorage or the cloud, so every field is forced to the shape we expect.
+function sanitiseSave(raw) {
+  const d = defaultSave(); if (!raw || typeof raw !== 'object') return d;
+  const num = (v, max) => { v = Number(v); return Number.isFinite(v) ? Math.max(0, Math.min(max || 1e300, v)) : 0; };
+  const bool = (v, def) => typeof v === 'boolean' ? v : def;
+  const map = (o, max) => { const out = {}; if (o && typeof o === 'object') for (const k of Object.keys(o)) if (/^[a-z0-9_]{1,40}$/.test(k)) out[k] = num(o[k], max); return out; };
+  for (const k of ['cinders', 'best', 'peak', 'runs', 'wins', 'deepest', 'bosses', 'kills', 'maxHeat']) d[k] = num(raw[k]);
+  for (const k of ['sound', 'music', 'shake']) d[k] = bool(raw[k], d[k]);
+  d.meta = map(raw.meta, 50); d.mastery = map(raw.mastery); d.pacts = map(raw.pacts, 5); d.charWins = map(raw.charWins); d.seen = map(raw.seen);
+  d.lastChar = typeof raw.lastChar === 'string' && /^[a-z0-9_]{1,40}$/.test(raw.lastChar) ? raw.lastChar : d.lastChar;
+  return d;
+}
+// two devices: keep the furthest progress of each
+function mergeSaves(a, b) {
+  a = sanitiseSave(a); b = sanitiseSave(b);
+  const base = (b.runs > a.runs || (b.runs === a.runs && b.cinders > a.cinders)) ? b : a, o = base === a ? b : a;
+  const m = Object.assign({}, base);
+  for (const k of ['peak', 'deepest', 'wins', 'bosses', 'kills', 'maxHeat', 'runs']) m[k] = Math.max(a[k], b[k]);
+  for (const k of ['meta', 'mastery', 'charWins', 'seen']) { m[k] = Object.assign({}, base[k]); for (const x in o[k]) m[k][x] = Math.max(m[k][x] || 0, o[k][x]); }
+  return m;
+}
+function loadSave() { try { return sanitiseSave(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { } return defaultSave(); }
 function writeSave() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.save)); } catch (e) { } }
 
 // ---------------- input ----------------
@@ -84,6 +105,18 @@ function computePrimary() {
   const ib = ITEM_BY_ID();
   for (const id of r.items) if (ib[id]) addStats(P, ib[id].stats);
   addStats(P, r.cards);
+  // set bonuses: count owned items per tag, apply the highest tier reached
+  r.sets = [];
+  if (typeof SETS !== 'undefined') {
+    const tagCount = {};
+    for (const id of r.items) { const it = ib[id]; if (it && it.tags) for (const t of new Set(it.tags)) tagCount[t] = (tagCount[t] || 0) + 1; }
+    for (const st of SETS) {
+      const n = tagCount[st.tag] || 0; let best = null;
+      for (const tier of st.tiers) if (n >= tier.need) best = tier;
+      r.sets.push({ set: st, n, tier: best });
+      if (best) addStats(P, best.stats);
+    }
+  }
   P.luck += 10 * (G.save.meta.lucky || 0);
   return P;
 }
@@ -118,7 +151,7 @@ function recompute() {
   s.burnMult *= s.elemMult; s.chainMult *= s.elemMult;
   const f = r.forge;
   track('Forge', () => { s.dmgMult *= Math.pow(1.25, f.edge || 0); });
-  s.temper = Math.pow(1.25, f.temper || 0) * Math.max(0.1, 1 + P.melee / 100);
+  s.temper = Math.pow(1.25, f.temper || 0) * Math.max(0, 1 + P.melee / 100);
   s.splinter = Math.pow(1.25, f.splinter || 0) * Math.max(0.1, 1 + P.shard / 100);
   s.volleyInterval *= Math.pow(0.92, f.swift || 0);
   s.oreMult *= Math.pow(1.15, f.vein || 0);
@@ -185,13 +218,13 @@ function endRun(victory) {
   const r = G.run, sv = G.save;
   const cleared = Math.max(0, r.room - 1 + (victory ? 1 : 0));
   const heatMult = 1 + 0.12 * r.heat;
-  const cinders = Math.floor((cleared * 2.5 + r.bosses * 15 + Math.max(0, Math.log10(Math.max(1, r.peak)) - 1) * 1.5 + (victory ? 30 : 0)) * heatMult);
+  const cinders = Math.floor((cleared * 2.5 + r.bosses * 15 + Math.max(0, Math.log10(Math.max(1, r.peak)) - 1) * 1.5 + (victory || r.won ? 30 : 0)) * heatMult);
   sv.cinders += cinders; sv.runs++;
   sv.deepest = Math.max(sv.deepest, r.room);
   sv.peak = Math.max(sv.peak, r.peak);
   sv.bosses = (sv.bosses || 0) + r.bosses;
   sv.kills = (sv.kills || 0) + r.kills;
-  if (victory) { sv.wins++; sv.charWins[r.char] = (sv.charWins[r.char] || 0) + 1; sv.maxHeat = Math.max(sv.maxHeat || 0, r.heat); }
+  if (victory || r.won) { sv.wins++; sv.charWins[r.char] = (sv.charWins[r.char] || 0) + 1; sv.maxHeat = Math.max(sv.maxHeat || 0, r.heat); }
   persist();
   if (typeof Net !== 'undefined') Net.submitRun({ character: r.char, depth: r.room, peak: r.peak, heat: r.heat, victory: !!victory, seconds: Math.round(G.rt - r.startRt) });
   G.state = 'over';
@@ -319,6 +352,7 @@ function enterRoom(n, reward) {
   UI.bossBar(null);
   UI.prompt(null);
   if (typeof Tools !== 'undefined') Tools.reset();
+  if (Sfx.biome) Sfx.biome(G.room.bi);
   Sfx.door();
   G.fade = 1; G.fadeDir = -1;
 }
@@ -351,6 +385,7 @@ function spawnBoss() {
   };
   G.enemies.push(e);
   R.bossEnt = e;
+  G.cine = 1.8; G.cineTarget = e;
   UI.bossBar(e);
   Sfx.boss();
   addShake(0.7);
@@ -399,7 +434,7 @@ function afterReward() {
 }
 function openDoors() {
   G.room.doorsOpen = true;
-  Sfx.door();
+  if (Sfx.doorOpen) Sfx.doorOpen(); else Sfx.door();
   addShake(0.15);
   for (const d of G.room.doors) burst(d.x, d.y + 20, 14, '#ffffff', 180, 'dot');
 }
@@ -486,14 +521,17 @@ function combineTools() {
     did = false;
     for (let i = 0; i < r.tools.length && !did; i++) for (let j = i + 1; j < r.tools.length && !did; j++) {
       const a = r.tools[i], b = r.tools[j];
-      if (a.id === b.id && a.tier === b.tier && a.tier < 3 && r.autoCombine !== false) { r.tools.splice(j, 1); a.tier++; did = true; if (G.player) { ring(G.player.x, G.player.y, 10, 90, 0.4, '#9be37a', 4); floatLabel(G.player.x, G.player.y - 50, TOOL_BY_ID()[a.id].name + ' ' + Tools.TIER_NAMES[a.tier], '#9be37a', 16); } }
+      if (a.id === b.id && a.tier === b.tier && a.tier < 3 && r.autoCombine !== false) { r.tools.splice(j, 1); a.tier++; did = true; if (Sfx.combine) Sfx.combine(); if (G.player) { ring(G.player.x, G.player.y, 10, 90, 0.4, '#9be37a', 4); floatLabel(G.player.x, G.player.y - 50, TOOL_BY_ID()[a.id].name + ' ' + Tools.TIER_NAMES[a.tier], '#9be37a', 16); } }
     }
   }
 }
 function takeOffer(o) {
   const r = G.run;
   if (o.kind === 'tool') { if (!canTakeTool(o.id, o.tier)) return false; addTool(o.id, o.tier); }
-  else { r.items.push(o.id); recompute(); const it = ITEM_BY_ID()[o.id]; if (G.player) floatLabel(G.player.x, G.player.y - 40, it.name, ITEM_TIER[o.tier].color, 15); }
+  else {
+    const it0 = ITEM_BY_ID()[o.id];
+    if (it0 && it0.max && r.items.filter(x => x === o.id).length >= it0.max) return false;
+    r.items.push(o.id); recompute(); const it = ITEM_BY_ID()[o.id]; if (G.player) floatLabel(G.player.x, G.player.y - 40, it.name, ITEM_TIER[o.tier].color, 15); }
   recompute();
   return true;
 }
@@ -511,7 +549,7 @@ function checkLevel() {
       ring(p.x, p.y, 10, 140, 0.5, '#b65cff', 5); burst(p.x, p.y, 24, '#d6a8ff', 320, 'spark');
       floatLabel(p.x, p.y - 56, 'LEVEL ' + r.level, '#d6a8ff', 22);
     }
-    Sfx.rankUp();
+    if (Sfx.levelUp) Sfx.levelUp(); else Sfx.rankUp();
   }
 }
 function rollCards() {
@@ -624,7 +662,7 @@ function dealDamage(e, base, src, opts) {
   if (p.hemoT > 0) d *= s.hemo;
   d *= comboMult();
   if (s.power > 1 && d > 1) d = Math.pow(d, s.power);
-  if (!(d < 1e300)) d = 1e300;
+  if (d !== d) d = 0; else if (!(d < 1e300)) d = 1e300;
   e.hp -= d; e.flash = 0.07;
   r.total += d;
   if (d > r.peak) {
@@ -779,6 +817,8 @@ function killEnemy(e, src) {
   burst(e.x, e.y, e.boss ? 60 : e.elite ? 26 : 14, col, e.boss ? 520 : 300, 'debris');
   burst(e.x, e.y, 8, '#ffffff', 240, 'spark');
   ring(e.x, e.y, e.r * 0.6, e.r * 2.6, 0.3, col, 3);
+  G.fx.push({ kind: 'pop', x: e.x, y: e.y, r: e.r, t: 0, dur: 0.18, color: col });
+  for (let i = 0; i < (e.elite ? 7 : 4); i++) { const a = rand(0, TAU), v = rand(120, 320); addPart({ x: e.x, y: e.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.5, 0.9), size: e.r * rand(0.25, 0.45), color: shade(col, -90), kind: 'debris', drag: 4, rot: rand(0, TAU), vr: rand(-8, 8) }); }
   Sfx.kill();
   if (e.elite) { hitstop(0.06); addShake(0.25); }
   if (e.type === 'splitter') {
@@ -824,7 +864,7 @@ function hurtPlayer(dmg, src) {
   }
   if (G.god) return;
   const st = G.run.stats;
-  if (st.dodge && Math.random() < st.dodge) { floatLabel(p.x, p.y - 36, 'DODGE', '#5aa7ff', 15); p.iframe = 0.25; return; }
+  if (st.dodge && Math.random() < st.dodge) { floatLabel(p.x, p.y - 36, 'DODGE', '#5aa7ff', 15); p.iframe = 0.25; if (Sfx.dodge) Sfx.dodge(); return; }
   dmg = Math.max(1, Math.round(dmg * st.dmgTaken));
   fireHook('hurt', dmg);
   p.hp -= dmg; p.iframe = 0.75; p.hurtT = 0.3; p.sinceHit = 0;
@@ -884,6 +924,7 @@ function updatePlayer(dt) {
 
   // passive healing: a slow trickle always, faster once you have not been hit for 3 seconds
   p.sinceHit = (p.sinceHit || 0) + dt;
+  if (p.hp / p.maxHp < 0.3 && Sfx.lowHp) Sfx.lowHp();
   if (p.hp < p.maxHp) heal(p.maxHp * (p.sinceHit > 3 ? 0.03 : 0.006) * dt + (s.regenRate || 0) * dt);
 
   // resonance decay
@@ -1013,6 +1054,7 @@ function strikeHit() {
     if (s.lifeOnHit) heal(s.lifeOnHit);
     // impact sparks
     const a = Math.atan2(dy, dx);
+    G.fx.push({ kind: 'star', x: e.x - Math.cos(a) * e.r * 0.5, y: e.y - Math.sin(a) * e.r * 0.5, a, t: 0, dur: big ? 0.16 : 0.11, s: big ? 46 : 30 });
     for (let i = 0; i < 6; i++) { const b = a + rand(-0.6, 0.6); addPart({ x: e.x - Math.cos(a) * e.r * 0.6, y: e.y - Math.sin(a) * e.r * 0.6, vx: Math.cos(b) * rand(250, 600), vy: Math.sin(b) * rand(250, 600), life: rand(0.12, 0.28), size: rand(2, 3), color: '#fff3d6', kind: 'spark', drag: 5, add: true }); }
   }
   if (hits) {
@@ -1255,7 +1297,7 @@ function updateBoss(e, dt) {
   const p = G.player, n = G.run.room;
   const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1;
   if (!e.ph2 && e.hp < e.maxHp * 0.5) {
-    e.ph2 = true; e.speed *= 1.25;
+    e.ph2 = true; if (Sfx.bossPhase) Sfx.bossPhase(); e.speed *= 1.25;
     UI.toast(e.d.name + ' is enraged', e.d.color); Sfx.boss(); addShake(0.6);
     ring(e.x, e.y, 20, 320, 0.6, e.d.color, 6);
   }
@@ -1527,6 +1569,7 @@ function updatePickups(dt) {
   const p = G.player, r = G.run;
   r.oreStreakT -= dt; if (r.oreStreakT <= 0) r.oreStreak = 0;
   for (let i = G.pickups.length - 1; i >= 0; i--) {
+    if (G.modal) break;
     const k = G.pickups[i];
     k.t += dt;
     if (k.kind === 'reward') {
@@ -1547,7 +1590,7 @@ function updatePickups(dt) {
     if (!p.dead && d < p.r + 10 && k.t > 0.25) {
       G.pickups.splice(i, 1);
       if (k.kind === 'ore') { r.ore += k.val; r.oreStreak++; r.oreStreakT = 0.6; Sfx.coin(r.oreStreak); UI.pulseOre(); }
-      else if (k.kind === 'crate') { Sfx.pick(); const offers = rollShopItems(3, 0); if (offers.length) UI.openCrate(offers, null); }
+      else if (k.kind === 'crate') { Sfx.crate ? Sfx.crate() : Sfx.pick(); const offers = rollShopItems(3, 0); if (offers.length) UI.openCrate(offers, null); }
       else if (k.kind === 'heal') { heal(k.val); floatLabel(p.x, p.y - 30, '+' + k.val, '#ff6b7a', 13); Sfx.pick(); }
     }
   }
@@ -1678,6 +1721,10 @@ function step(dt) {
     if (R.broker && Math.hypot(p.x - R.broker.x, p.y - R.broker.y) < 130) UI.prompt('<kbd>E</kbd> Browse the cart <span class="sep"></span><kbd>F</kbd> Forge <span class="sep"></span><kbd>Tab</kbd> Inventory');
     else if (!R.rewardTaken) UI.prompt('Collect the reward <span class="sep"></span><kbd>F</kbd> Forge');
     else UI.prompt('<kbd>F</kbd> Forge <span class="sep"></span>Walk through a door to go deeper');
+  } else if (G.phase === 'combat' && G.save.runs === 0 && G.run.room <= 2) {
+    const t = G.time - (G.run.hintT0 === undefined ? (G.run.hintT0 = G.time) : G.run.hintT0);
+    const hints = ['<kbd>WASD</kbd> Move', '<kbd>Click</kbd> Strike. Three in a row is a combo', '<kbd>Space</kbd> Dash through attacks. Dodge one mid-dash for a Flawless', '<kbd>Right click</kbd> Shatter everything around you', 'Your tools fire on their own. Buy more at the cart after each room'];
+    UI.prompt(hints[Math.min(hints.length - 1, Math.floor(t / 5))]);
   } else if (G.phase !== 'dying') UI.prompt(null);
 }
 
@@ -1686,6 +1733,7 @@ function updateCamera(raw) {
   const cssW = G.cw / G.dpr, cssH = G.ch / G.dpr;
   c.zoom = clamp(cssH / (R.boss ? 960 : 860), 0.5, 1.5);
   let tx = p.x, ty = p.y;
+  if (G.cine > 0 && G.cineTarget) { G.cine -= raw; tx = lerp(p.x, G.cineTarget.x, 0.85); ty = lerp(p.y, G.cineTarget.y, 0.85); c.zoom *= 1 + 0.18 * Math.min(1, G.cine); }
   if (In.mouseActive && !p.dead) {
     const w = screenToWorld(In.mx, In.my);
     tx += clamp((w.x - p.x) * 0.16, -110, 110); ty += clamp((w.y - p.y) * 0.16, -90, 90);
@@ -1971,6 +2019,7 @@ function render() {
     vg.addColorStop(0, 'rgba(120,0,10,0)'); vg.addColorStop(1, `rgba(120,0,10,${a})`);
     ctx.fillStyle = vg; ctx.fillRect(0, 0, G.cw, G.ch);
   }
+  if (G.cine > 0) { const k = Math.min(1, G.cine * 2, (1.8 - G.cine) * 4) * G.ch * 0.09; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, G.cw, k); ctx.fillRect(0, G.ch - k, G.cw, k); }
   if (G.fade > 0) { ctx.fillStyle = `rgba(0,0,0,${G.fade})`; ctx.fillRect(0, 0, G.cw, G.ch); }
 }
 
@@ -2027,10 +2076,10 @@ function drawTele(ctx) {
   }
 }
 
-const REWARD_ICON = { boon: null, ore: 'ore', heart: 'heart', polish: 'polish', shop: 'shop', boss: 'boss', trove: 'boss' };
+const REWARD_ICON = { boon: null, ore: 'ore', heart: 'heart', polish: 'polish', shop: 'shop', boss: 'boss', trove: 'boss', crate: 'shop' };
 function rewardColor(rw) {
   if (rw.kind === 'boon') return VEINS[rw.vein].color;
-  return { ore: '#f2c14e', heart: '#ff4d5e', polish: '#dfeaff', shop: '#9be37a', boss: '#ff3e5e', trove: '#ffb52e' }[rw.kind] || '#fff';
+  return { ore: '#f2c14e', heart: '#ff4d5e', polish: '#dfeaff', shop: '#9be37a', boss: '#ff3e5e', trove: '#ffb52e', crate: '#9be37a' }[rw.kind] || '#fff';
 }
 function rewardIcon(rw) { return rw.kind === 'boon' ? rw.vein : REWARD_ICON[rw.kind]; }
 
@@ -2083,6 +2132,13 @@ function drawPickups(ctx) {
       ctx.restore();
     } else if (k.kind === 'heal') {
       drawIcon(ctx, 'heart', '#ff4d5e', k.x, k.y, 18, 1);
+    } else if (k.kind === 'crate') {
+      const bob = Math.sin(G.rt * 4 + k.x) * 3;
+      ctx.save(); ctx.translate(k.x, k.y + bob);
+      ctx.fillStyle = '#5a4128'; ctx.strokeStyle = '#07070b'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.rect(-13, -11, 26, 22); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#9be37a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-13, -2); ctx.lineTo(13, -2); ctx.moveTo(0, -11); ctx.lineTo(0, 11); ctx.stroke();
+      ctx.restore();
     } else if (k.kind === 'reward') {
       const col = rewardColor(k.reward);
       const bob = Math.sin(G.rt * 3) * 6;
@@ -2245,6 +2301,7 @@ function drawEnemy(ctx, e) {
   ctx.translate(e.x, e.y);
   ctx.globalAlpha = e.alpha !== undefined ? e.alpha : 1;
   if (e.spawnT > 0) { const k = 1 - e.spawnT / 0.15; ctx.scale(0.5 + k * 0.5, 0.5 + k * 0.5); }
+  else if (e.flash > 0) { const k = e.flash / 0.07; ctx.scale(1 + 0.16 * k, 1 - 0.12 * k); }
   const r = e.r;
   ctx.lineWidth = e.boss ? 4.5 : 3;
   ctx.lineJoin = 'round';
@@ -2437,6 +2494,16 @@ function drawFx(ctx, additive) {
       ctx.fillStyle = rgba(f.color, (1 - k) * 0.7); ctx.fillRect(0, -f.w / 2 * (1 - k), f.len, f.w * (1 - k));
       ctx.fillStyle = rgba('#ffffff', (1 - k)); ctx.fillRect(0, -3 * (1 - k), f.len, 6 * (1 - k));
       ctx.restore();
+    } else if (f.kind === 'pop' && additive) {
+      ctx.fillStyle = rgba('#ffffff', (1 - k) * 0.8);
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1 + k * 0.9), 0, TAU); ctx.fill();
+    } else if (f.kind === 'star' && additive) {
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a);
+      const s = f.s * (0.6 + k * 0.6), w = f.s * 0.16 * (1 - k);
+      ctx.fillStyle = rgba('#fff6dc', 1 - k);
+      ctx.beginPath(); ctx.moveTo(-s, 0); ctx.lineTo(0, -w); ctx.lineTo(s, 0); ctx.lineTo(0, w); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, -s * 0.55); ctx.lineTo(w, 0); ctx.lineTo(0, s * 0.55); ctx.lineTo(-w, 0); ctx.closePath(); ctx.fill();
+      ctx.restore();
     } else if (f.kind === 'ghost' && !additive) {
       ctx.globalAlpha = (1 - k) * 0.35;
       drawPlayerBody(ctx, f.x, f.y, f.aim, '#dfeaff');
@@ -2499,6 +2566,29 @@ function renderTitle(ctx) {
     ctx.strokeStyle = `rgba(242,193,78,${0.08 + 0.05 * Math.sin(t * 1.3 + c.depth)})`; ctx.lineWidth = (4 - c.depth) * G.dpr * 1.6; ctx.stroke();
     ctx.strokeStyle = `rgba(255,236,200,${0.35 - c.depth * 0.07})`; ctx.lineWidth = Math.max(0.6, (2.2 - c.depth * 0.5)) * G.dpr; ctx.stroke();
   }
+  // the scene: a crystal seam and a delver on the ledge, lantern lit
+  const U = Math.min(W, H) / 900, cx = W * 0.7, cy = H * 0.64;
+  const glow = (x, y, r, col, a) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+  ctx.globalCompositeOperation = 'lighter';
+  glow(cx + 210 * U, cy - 60 * U, 420 * U, '#6fe8ff', 0.16 + 0.04 * Math.sin(t * 1.3));
+  glow(cx, cy, 300 * U, '#ffcf8a', 0.22 + 0.03 * Math.sin(t * 7) * Math.sin(t * 3.1));
+  ctx.globalCompositeOperation = 'source-over';
+  // ledge
+  ctx.fillStyle = '#0c0d11'; ctx.strokeStyle = '#1c1e25'; ctx.lineWidth = 3 * U;
+  ctx.beginPath(); ctx.moveTo(cx - 420 * U, H); ctx.lineTo(cx - 300 * U, cy + 40 * U); ctx.lineTo(cx - 120 * U, cy + 26 * U); ctx.lineTo(cx + 60 * U, cy + 34 * U); ctx.lineTo(cx + 260 * U, cy + 70 * U); ctx.lineTo(cx + 420 * U, cy + 30 * U); ctx.lineTo(W + 10, cy + 60 * U); ctx.lineTo(W + 10, H); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // crystal cluster
+  ctx.save(); ctx.translate(cx + 230 * U, cy + 56 * U); ctx.scale(U * 3.2, U * 3.2);
+  ctx.lineJoin = 'round'; ctx.strokeStyle = '#07070b'; ctx.lineWidth = 2.5;
+  for (const [x, h, w, a] of [[-26, 40, 8, -1.9], [-10, 70, 11, -1.62], [8, 54, 9, -1.3], [22, 34, 7, -1.05], [-38, 24, 6, -2.3]]) {
+    ctx.fillStyle = '#1f5a6a'; ctx.beginPath(); ctx.moveTo(x - w, 0); ctx.lineTo(x + Math.cos(a) * h, Math.sin(a) * h); ctx.lineTo(x + w, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(160,245,255,0.85)'; ctx.beginPath(); ctx.moveTo(x - w * 0.2, -2); ctx.lineTo(x + Math.cos(a) * h * 0.9, Math.sin(a) * h * 0.9); ctx.lineTo(x + w * 0.6, -2); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // the delver, seen from above, looking at the seam
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(U * 4.2, U * 4.2);
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(0, 10, 18, 7, 0, 0, TAU); ctx.fill();
+  drawPlayerBody(ctx, 0, 0, -0.35 + Math.sin(t * 0.6) * 0.05, null, Math.sin(t * 1.4) * 0.6);
+  ctx.restore();
   ctx.globalCompositeOperation = 'lighter';
   for (const s of T.shards) {
     const x = s.x * W, y = s.y * H, sz = 7 * s.z * G.dpr;

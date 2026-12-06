@@ -20,7 +20,7 @@ Most content lives in `js/content/` and only talks to the game through `API` (se
 ## House rules
 
 - Sentence case for all player-facing text. No em dashes.
-- Damage in hooks and tools is always `API.base() × something`, because flat numbers break as the run scales.
+- Damage in hooks and tools is always `API.base() × something`. The engine applies the player's multipliers, so flat numbers would stop mattering as the run scales.
 - Keep hot paths cheap: `hit` and `tick` hooks run constantly. Do not use `shadowBlur`.
 - No new dependencies and no build step. The game must keep running from a static file server and offline.
 - One idea per pull request. Say how you tested it (for example, "played rooms 1 to 10 as the Delver").

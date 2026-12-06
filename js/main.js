@@ -1,5 +1,6 @@
 'use strict';
 // Boot, input and the frame loop.
+const DEV_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 (function () {
   G.canvas = document.getElementById('game');
   G.ctx = G.canvas.getContext('2d');
@@ -9,6 +10,7 @@
   window.addEventListener('resize', resize);
   UI.init();
   UI.title();
+  Net.syncOnBoot();
 
   const wake = () => Sfx.init();
 
@@ -33,7 +35,7 @@
         break;
       }
       case 'KeyM': G.save.sound = !G.save.sound; Sfx.setSound(G.save.sound); writeSave(); UI.toast(G.save.sound ? 'Sound on' : 'Sound off'); break;
-      case 'Backquote': G.dev = !G.dev; UI.toast(G.dev ? 'Dev keys: N skip room, O ore, G god' : 'Dev off'); break;
+      case 'Backquote': if (!DEV_HOST) break; G.dev = !G.dev; UI.toast(G.dev ? 'Dev keys: N skip room, O ore, G god' : 'Dev off'); break;
       case 'KeyN': if (G.dev) { G.spawns = []; if (G.room.waves.length) G.room.waveIdx = G.room.waves.length - 1; for (const en of G.enemies.slice()) if (!en.dead) { en.hp = 0; killEnemy(en, 'blast'); } } break;
       case 'KeyO': if (G.dev) G.run.ore += 1000 * oreScale(G.run.room); break;
       case 'KeyG': if (G.dev) { G.god = !G.god; UI.toast(G.god ? 'God on' : 'God off'); } break;
@@ -64,5 +66,5 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.G = G;
+  if (DEV_HOST) window.G = G;
 })();

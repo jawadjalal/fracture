@@ -332,3 +332,7 @@ h3.ring { font: 800 20px/1 var(--disp); color: var(--gold2); margin: 14px 0 6px;
 .btrack { height: 12px; clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%); border: 0; background: rgba(0,0,0,.7); }
 
 @media (max-width: 900px) { .invgrid, .selgrid { grid-template-columns: 1fr; } .masts { grid-template-columns: repeat(3, 1fr); } }
+.sets { display: flex; flex-direction: column; gap: 4px; }
+.setrow { display: flex; justify-content: space-between; padding: 6px 10px; font-size: 13px; background: rgba(0,0,0,.3); border-left: 0; border: 1px solid color-mix(in srgb, var(--sc) 25%, transparent); color: var(--mute); }
+.setrow b { font: 700 15px/1 var(--disp); color: color-mix(in srgb, var(--sc) 70%, #888); }
+.setrow.on { border-color: var(--sc); color: #e9ecf2; } .setrow.on b { color: var(--sc); }

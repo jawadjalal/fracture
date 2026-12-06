@@ -30,7 +30,7 @@ const SLOT_ICON = { strike: 'strike', shatter: 'shatter', dash: 'dash', volley: 
 const UI = (() => {
   const $ = s => document.querySelector(s);
   const el = {};
-  let modalKey = null;   // key handler for the open screen
+  let modalKey = null, openedAt = 0;   // key handler for the open screen
   const cache = {};
   let hpGhost = 1, oreShown = 0, toastT = null, bannerT = null;
 
@@ -42,6 +42,7 @@ const UI = (() => {
       el[id] = document.getElementById(id);
     el.screen.addEventListener('click', e => {
       const t = e.target.closest('[data-act]');
+      if (e.isTrusted && performance.now() - openedAt < 220) return;
       if (t && actions[t.dataset.act]) { Sfx.ui(); actions[t.dataset.act](t.dataset, e); }
     });
     el.screen.addEventListener('mouseover', e => {
@@ -127,7 +128,7 @@ const UI = (() => {
 
   // ---------- screens ----------
   function open(kind, html, keyFn, cls) {
-    G.modal = kind;
+    G.modal = kind; openedAt = performance.now();
     el.screen.className = 'screen on ' + (cls || 'modal');
     el.screen.innerHTML = html;
     modalKey = keyFn || null;
@@ -518,7 +519,8 @@ const UI = (() => {
       const o = R.shopItems[+ds.i];
       if (!o || o.sold || r.ore < o.price) { Sfx.deny(); return; }
       if (o.kind === 'tool' && !canTakeTool(o.id, o.tier)) { toast('Tool belt full: sell one or buy a matching tier', '#ff7d8a'); Sfx.deny(); return; }
-      r.ore -= o.price; o.sold = true; o.locked = false; takeOffer(o); Sfx.buy(10 + o.tier * 5); render();
+      if (!takeOffer(o)) { toast('You already own the most of that', '#ff7d8a'); Sfx.deny(); return; }
+      r.ore -= o.price; o.sold = true; o.locked = false; Sfx.buy(10 + o.tier * 5); render();
     };
     actions.lockOffer = ds => { const o = R.shopItems[+ds.i]; if (!o || o.sold) return; o.locked = !o.locked; r.locked = R.shopItems.filter(x => x.locked && !x.sold); render(); };
     actions.cartReroll = () => {
@@ -574,7 +576,7 @@ const UI = (() => {
       <div class="mhead">${svgIcon('void', '#d6a8ff', 42)}<div><h2 style="color:#d6a8ff">Keystone</h2><p>Every fifth level. These bend the whole run, so choose a direction.</p></div></div>
       <div class="cards">${html}</div><div class="mfoot"><span></span><span class="hint">Press 1 to ${ids.length}</span></div>
     </div>`, e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= ids.length) actions.pickKey({ i: n - 1 }); return true; });
-    actions.pickKey = ds => { const id = ids[+ds.i]; if (!id) return; close(); onPick(id); };
+    actions.pickKey = ds => { const id = ids[+ds.i]; if (!id) return; close(); if (Sfx.keystone) Sfx.keystone(); onPick(id); };
   }
 
   // ---------- inventory: stats sheet, tools, items, boons, keystones ----------
@@ -601,6 +603,7 @@ const UI = (() => {
           <h3>Items <span class="dim">${r.items.length}</span></h3><div class="islots">${items}</div>
           <h3>Boons</h3><div class="islots">${boons}</div>
           ${keys ? `<h3>Keystones</h3><div class="islots">${keys}</div>` : ''}
+          ${(r.sets || []).filter(x => x.n > 0).length ? `<h3>Sets</h3><div class="sets">${(r.sets || []).filter(x => x.n > 0).sort((a, b) => b.n - a.n).map(x => `<div class="setrow ${x.tier ? 'on' : ''}" style="--sc:${x.set.color}" data-insp="set:${x.set.tag}"><b>${x.set.name}</b><span>${x.n} / ${(x.set.tiers.find(t => t.need > x.n) || x.set.tiers[x.set.tiers.length - 1]).need}</span></div>`).join('')}</div>` : ''}
         </div>
         <div class="icol insp" id="insp"><p class="dim">Hover anything to inspect it.</p></div>
       </div>
@@ -616,6 +619,7 @@ const UI = (() => {
       else if (kind === 'item') { const it = ITEM_BY_ID()[id]; h = `<h4 style="color:${ITEM_TIER[it.tier - 1].color}">${it.name}</h4><p class="dim">${ITEM_TIER[it.tier - 1].name} · owned ${counts[id]}</p><div class="cstats">${statsHtml(it.stats)}</div>${it.text ? `<p>${it.text}</p>` : ''}`; }
       else if (kind === 'tool') { const t = r.tools[+id], d = TOOL_BY_ID()[t.id], st = Tools.stat(t.id, t.tier); h = `<h4 style="color:${d.color}">${d.name} ${tierRoman(t.tier)}</h4><p class="dim">${d.kind} · ${(d.tags || []).join(', ')}</p><p>${Tools.describe(t.id, t.tier)}</p><div class="cstats"><span class="sv">${fmt(st.dmg * 100)}% base</span><span class="sv">${(1 / st.cd).toFixed(1)}/s</span><span class="sv">${Math.round(st.range)} range</span></div><button class="btn ghost" data-act="sellTool" data-i="${id}">Sell</button>`; }
       else if (kind === 'boon') { const b = allBoons()[+id], d = BOON_BY_ID[b.id]; h = `<h4 style="color:${VEINS[d.vein].color}">${d.name}</h4><p class="dim">${RARITY[b.rarity].name} · Lv ${b.level} · ${SLOT_LABEL[d.slot]}</p><p>${d.desc(powerOf(b))}</p>`; }
+      else if (kind === 'set') { const x = (r.sets || []).find(q => q.set.tag === id); h = `<h4 style="color:${x.set.color}">${x.set.name}</h4><p class="dim">${x.n} ${id} items owned</p>` + x.set.tiers.map(t => `<p style="opacity:${x.n >= t.need ? 1 : 0.45}"><b>${t.need}:</b> ${t.text}</p>`).join(''); }
       else if (kind === 'key') { const k = KEY_BY_ID[id]; h = `<h4 style="color:${k.color}">${k.name}</h4><p>${k.line}</p>`; }
       box.innerHTML = h;
     };
@@ -674,8 +678,9 @@ const UI = (() => {
   }
   // the cloud save wins if it has played more runs
   function adoptCloud(cloud) {
-    if (cloud && typeof cloud === 'object' && (cloud.runs || 0) >= (G.save.runs || 0)) { G.save = Object.assign(defaultSave(), cloud); writeSave(); Sfx.setSound(G.save.sound); Sfx.setMusic(G.save.music); }
-    else Net.pushSave(G.save);
+    G.save = cloud ? mergeSaves(G.save, cloud) : sanitiseSave(G.save);
+    writeSave(); Sfx.setSound(G.save.sound); Sfx.setMusic(G.save.music);
+    Net.pushSave(G.save);
   }
 
   // ---------- leaderboard ----------
@@ -692,5 +697,5 @@ const UI = (() => {
     if (!data) return shell('<p class="dim">The leaderboard is offline right now.</p>');
     shell(data.map((x, i) => `<div class="lrow ${Net.user && Net.user.name === x.name ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="nm">${x.name}</span><b style="color:${numColor(x.best_peak)}">${fmt(x.best_peak)}</b><span class="dim">depth ${x.best_depth}</span></div>`).join('') || '<p class="dim">Nobody yet. Be first.</p>');
   }
-  return { init, hud, showHud, pulseOre, bossBar, prompt, banner, toast, openBoons, openPolish, openForge, openShop: openCart, openCart, openCrate, openLevelUp, openKeystones, openInventory, openSelect, openAccount, openBoard, openPause, openOver, openVictory, openLodestone, title, close, key };
+  return { adoptCloud, init, hud, showHud, pulseOre, bossBar, prompt, banner, toast, openBoons, openPolish, openForge, openShop: openCart, openCart, openCrate, openLevelUp, openKeystones, openInventory, openSelect, openAccount, openBoard, openPause, openOver, openVictory, openLodestone, title, close, key };
 })();

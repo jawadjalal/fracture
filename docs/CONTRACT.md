@@ -23,7 +23,7 @@ API.enemies()              -> array of live, targetable enemies { x, y, r, hp, m
 API.stats                  -> derived combat stats (read only)
 API.P                      -> primary stats after everything (read only)
 API.room                   -> current room number (1, 2, 3, ...)
-API.time                   -> game seconds (scaled by slow-mo)
+API.time                   -> game seconds since the page loaded (scaled by slow-mo; it does not reset between runs)
 API.base()                 -> player base damage (scales with the run)
 API.toolMult(def)          -> damage multiplier for a tool from its def.scale and the primary stats
 API.damage(e, base, src, opts)   src: 'tool' | 'shard' | 'blast' | 'burn' | 'bolt' | 'strike'. opts: { crit:true, show:true }. Returns dealt damage.
@@ -42,11 +42,11 @@ API.sfx(name)              'hit' | 'shard' | 'zap' | 'blast' | 'kill' | 'pick' |
 API.rand(a, b)   API.pick(arr)   API.TAU
 ```
 
-Damage is always `API.base() × something`, because the base grows with the room. Never use flat damage numbers.
+Damage is always `API.base() × something`. `API.damage` then applies every multiplier the player has (Forge, stats, boons, keystones), which is what grows with the run. Never use flat damage numbers, and never multiply by your own copy of those multipliers.
 
 ## Hooks
 
-Items, characters and keystones may carry `hooks: { ... }`. Each hook gets `api` as its first argument, plus `stacks` (how many copies are owned) as its last:
+Items, characters and set tiers may carry `hooks: { ... }`. Each hook gets `api` as its first argument, plus `stacks` (how many copies are owned) as its last:
 
 ```
 kill(api, e, stacks)            an enemy died

@@ -33,6 +33,7 @@ const Net = {
       });
       const data = await r.json().catch(() => null);
       Net.online = true;
+      if (r.ok && data && data.error) { if (data.error === 'Signed out') Net._out(); return { ok: false, error: String(data.error), stale: !!data.stale }; }
       if (!r.ok) {
         const msg = data && data.message ? String(data.message) : 'Something went wrong';
         if (msg === 'Signed out') Net._out();
@@ -66,9 +67,16 @@ const Net = {
     if (!Net.token) return;
     Net._pending = save;
     clearTimeout(Net._saveTimer);
-    Net._saveTimer = setTimeout(() => { const s = Net._pending; Net._pending = null; if (s && Net.token) Net.rpc('fracture_put_save', { p_token: Net.token, p_save: s }); }, 4000);
+    Net._saveTimer = setTimeout(async () => {
+      const s = Net._pending; Net._pending = null; if (!s || !Net.token) return;
+      const r = await Net.rpc('fracture_put_save', { p_token: Net.token, p_save: s });
+      // another device got further: pull, merge, push the union
+      if (!r.ok && r.stale) { const c = await Net.pullSave(); if (c.ok && c.save && typeof mergeSaves === 'function') { G.save = mergeSaves(G.save, c.save); writeSave(); Net.rpc('fracture_put_save', { p_token: Net.token, p_save: G.save }); } }
+    }, 4000);
   },
   async submitRun(summary) { if (!Net.token) return; await Net.rpc('fracture_submit_run', { p_token: Net.token, p_run: summary }); },
   async leaderboard(by) { const r = await Net.rpc('fracture_leaderboard', { p_by: by === 'depth' ? 'depth' : 'peak' }); return r.ok && Array.isArray(r.data) ? r.data : null; },
 };
 Net.boot();
+// signed in on load: fold in whatever another device saved
+Net.syncOnBoot = async () => { if (!Net.token) return; const c = await Net.pullSave(); if (c.ok && typeof UI !== 'undefined') { UI.adoptCloud(c.save); if (G.state === 'title' && G.modal === 'title') UI.title(); } };

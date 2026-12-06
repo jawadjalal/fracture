@@ -8,10 +8,10 @@ You are a delver breaking a mountain with a pickaxe. Every hit fractures into ho
 
 ## What is in it
 
-- **14 delvers**, each with its own stats, starting tool and one rule that changes how you play. Most are unlocked by playing.
+- **20 delvers**, each with its own stats, starting tool and one rule that changes how you play. Most are unlocked by playing.
 - **Hades combat**: a three-hit pickaxe chain, a dash with i-frames (dodge a hit mid-dash for a Flawless ×4 strike), and Shatter.
 - **Brotato builds**: up to 6 auto tools across 8 behaviours (orbit, bolt, lob, beam, turret, aura, nova, boomerang). Two of the same tool and tier fuse into the next tier, up to IV.
-- **120 items** with stat trade-offs and on-kill, on-hit and on-hurt effects, sold in a cart after every room. You can lock offers and reroll.
+- **160 items** with stat trade-offs and on-kill, on-hit and on-hurt effects, sold in a cart after every room. You can lock offers and reroll. Six items of the same tag unlock a dramatic set bonus.
 - **19 primary stats**: damage, melee, shard, elemental, engineering, attack speed, crit, armor, dodge, luck, harvesting and more.
 - **Level-ups**: pick one of four stat cards. Every fifth level you pick a keystone that bends the whole run.
 - **6 veins of boons** (Ember, Frost, Storm, Blood, Void, Crystal), with 39 boons including duos.
@@ -41,11 +41,13 @@ Dev keys: press backquote, then N skips the room, O adds ore and G toggles god m
 
 | File | What it holds |
 |---|---|
+| `tools/bot.js` | A playtest bot for balance checks |
 | `js/data.js` | Tunable numbers: boons, Forge, Lodestone, keystones, pacts, enemies, bosses, biomes, scaling curves |
 | `js/stats.js` | The primary stat sheet every item, tool and card writes to |
-| `js/content/items.js` | 120 items |
+| `js/content/items.js`, `items2.js` | 160 items |
+| `js/content/sets.js` | 10 tag set bonuses |
 | `js/content/tools.js` | 24 auto tools |
-| `js/content/characters.js` | 14 delvers |
+| `js/content/characters.js`, `characters2.js` | 20 delvers |
 | `js/content/enemies.js` | Enemy types with their AI and drawing |
 | `js/api.js` | `API`: the only surface content files should touch |
 | `js/tools.js` | The tool runtime: behaviours, projectiles, drawing |

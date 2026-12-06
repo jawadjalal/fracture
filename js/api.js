@@ -71,6 +71,7 @@ function buildHooks() {
   for (const it of r.items) counts[it] = (counts[it] || 0) + 1;
   const byId = ITEM_BY_ID();
   for (const id in counts) add(byId[id], counts[id], id);
+  for (const st of r.sets || []) if (st.tier) add(st.tier, 1, 'set:' + st.set.tag);
   r.hooks = out;
 }
 let _ib = null, _cb = null, _tb = null;
