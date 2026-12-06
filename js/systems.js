@@ -118,6 +118,8 @@ const Sys = {
     }
   },
   tickEnemy(e, dt) {
+    // commander speed buffs expire even if the commander dies
+    if (e.spdBase !== undefined && e.cmdUntil !== undefined && e.cmdUntil <= G.time) { e.speed = e.spdBase; e.spdBase = undefined; e.cmdUntil = undefined; }
     if (this.has('frenzy') && e.t > 0) e.t -= dt * 0.25;
     if (!e.affix) return;
     if (e.ward > 0) e.ward -= dt;
@@ -203,7 +205,11 @@ const Sys = {
     else if (R.mut === 'hunt' || R.mut === 'storm') this.dropChest(-90, 60, 1);
     else if (cursed) this.dropChest(-90, 60, Math.random() < 0.3 ? 2 : 1);
     else if (Math.random() < 0.14 + (r.stats.luck || 0) * 0.001) this.dropChest(-90, 60, Math.random() < 0.2 ? 1 : 0);
-    if (!R.boss && Math.random() < 0.2) R.shrine = { x: -Math.round(R.W * 0.3), y: Math.round(-R.H * 0.12), cost: 0 };
+    if (!R.boss && Math.random() < 0.2) {
+      let x = -Math.round(R.W * 0.3), y = Math.round(-R.H * 0.12);
+      if (!insideRoom(x, y, 90)) { const q = randomPoint(110); x = q.x; y = q.y; }
+      R.shrine = { x, y, cost: 0 };
+    }
     if (R.mut === 'dark') { gainXp(8 * (r.stats.xpMult || 1)); }
     if (cursed) grantOre(30, true);
   },

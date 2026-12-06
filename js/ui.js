@@ -491,6 +491,8 @@ const UI = (() => {
         ${typeof RunSave !== 'undefined' && RunSave.read() ? (() => { const d = RunSave.read(), c = CHAR_BY_ID()[d.run.char]; return `<button class="btn ink big" data-act="cont">Continue: wave ${d.run.room}${c ? ' · ' + c.name.replace(/^The /, '') : ''}</button><button class="tlink" data-act="start">New descent <span class="dim">abandons the saved run</span></button>`; })() : '<button class="btn ink big" data-act="start">Descend</button>'}
         <button class="tlink" data-act="tlode">Lodestone <span class="dim">${fmt(sv.cinders)} cinders</span></button>
         <button class="tlink ${Meta.canRebirth() || Meta.canSuper() ? 'hot' : ''}" data-act="treb">Rebirth <span class="dim">${sv.rebirths || sv.supers || sv.souls ? `${fmt(sv.souls || 0)} souls${sv.cores || sv.supers ? ` · ${fmt(sv.cores || 0)} cores` : ''}` : `reach wave ${REBIRTH_WAVE}`}</span></button>
+        <button class="tlink" data-act="tarts">Artifacts <span class="dim">${Object.keys(sv.artifacts || {}).length} of ${ARTIFACTS.length} · ${Relics.equipped().length}/${Relics.slots()} equipped</span></button>
+        <button class="tlink" data-act="tbest">Bestiary <span class="dim">Hunter rank ${Bestiary.total()}</span></button>
         <button class="tlink" data-act="tfeats">Feats <span class="dim">${Object.keys(sv.feats || {}).length} of ${FEATS.length}</span></button>
         <button class="tlink" data-act="tboard">Leaderboard</button>
         <button class="tlink" data-act="tacct">${Net.user ? Net.user.name : 'Sign in'} <span class="dim">${Net.user ? 'cloud save on' : 'save your progress'}</span></button>
@@ -506,6 +508,8 @@ const UI = (() => {
     actions.tlode = () => openLodestone();
     actions.tboard = () => { close(); openBoard('peak'); };
     actions.tfeats = () => { close(); openFeats(); };
+    actions.tarts = () => { close(); openArtifacts(); };
+    actions.tbest = () => { close(); openBestiary(); };
     actions.treb = () => { close(); openRebirth(); };
     actions.tacct = () => { close(); openAccount(); };
     actions.ttog = () => { sv.sound = !sv.sound; Sfx.setSound(sv.sound); writeSave(); title(); };
@@ -863,6 +867,36 @@ const UI = (() => {
     actions.rgo = () => { const g = Meta.rebirth(); if (g) { Sfx.levelUp && Sfx.levelUp(); toast(`Reborn. +${fmt(g)} souls`, '#ff9f43'); } openRebirth('soul'); };
     actions.rsuper = () => { const g = Meta.superRebirth(); if (g) { Sfx.levelUp && Sfx.levelUp(); toast(`Super rebirth. +${fmt(g)} cores`, '#7df9ff'); } openRebirth('core'); };
     actions.rback = () => { close(); title(); };
+  }
+
+  // ---------- artifacts ----------
+  function openArtifacts() {
+    const sv = G.save, own = sv.artifacts || {}, eq = sv.artEquip || [];
+    const list = ARTIFACTS.slice().sort((a, b) => (own[b.id] ? 1 : 0) - (own[a.id] ? 1 : 0) || b.tier - a.tier);
+    const cells = list.map(a => {
+      const l = Relics.level(a.id), col = ITEM_TIER[a.tier - 1].color, on = eq.includes(a.id);
+      if (!l) return `<div class="art locked" style="--tc:${col}"><div class="aic">?</div><b>Undiscovered</b><span>${ITEM_TIER[a.tier - 1].name}</span></div>`;
+      return `<button class="art ${on ? 'on' : ''}" style="--tc:${col}" data-act="artEq" data-id="${a.id}"><div class="aic">${itemIcon(a, 26)}</div><b>${a.name} <em>Lv ${l}</em></b><span>${ITEM_TIER[a.tier - 1].name}${on ? ' · equipped' : ''}</span><div class="cstats">${statsHtml(a.stats || {})}</div>${a.text ? `<p>${a.text}</p>` : ''}</button>`;
+    }).join('');
+    open('arts', `<div class="panel xwide hades arts">
+      <div class="mhead between"><div><h2>Artifacts</h2><p>Kept forever. Equip up to ${Relics.slots()}. Found on bosses, high chests, goblins and shrine jackpots. Duplicates level them up to 5. More slots come with Rebirth, Super rebirth and 35 feats.</p></div><button class="btn ghost" data-act="aBack2">Back</button></div>
+      <div class="agrid">${cells || '<p class="dim">None found yet.</p>'}</div>
+    </div>`, e => { if (e.code === 'Escape') actions.aBack2(); return true; }, 'modal dim');
+    actions.artEq = ds => { if (!Relics.toggle(ds.id)) { toast('All slots are full. Unequip one first.', '#ff7d8a'); Sfx.deny(); } else Sfx.pick(); openArtifacts(); };
+    actions.aBack2 = () => { close(); title(); };
+  }
+  // ---------- bestiary ----------
+  function openBestiary() {
+    const k = Bestiary.kills();
+    const ids = Object.keys(ENEMIES).filter(id => ENEMY_AI[id] || ['grub', 'spitter', 'charger', 'brute', 'splitter', 'bomber', 'geode', 'mite'].includes(id));
+    ids.sort((a, b) => (k[b] || 0) - (k[a] || 0));
+    const rows = ids.map(id => { const n = k[id] || 0, rk = Bestiary.rankOf(n), d = ENEMIES[id]; return `<div class="beast ${n ? '' : 'unseen'}" style="--tc:${d.color}"><i></i><b>${n ? d.name : 'Unknown'}</b><span>${fmt(n)} kills</span><em>${rk ? 'Rank ' + rk : ''}</em><div class="bbar"><s style="width:${Math.min(100, n / Bestiary.nextAt(n) * 100)}%"></s></div></div>`; }).join('');
+    const st = Bestiary.stats() || {};
+    open('best', `<div class="panel xwide hades best">
+      <div class="mhead between"><div><h2>Bestiary</h2><p>Hunter rank ${Bestiary.total()}: +${st.dmg || 0}% damage, +${st.ore || 0}% ore, +${st.luck || 0} luck. Each enemy ranks up at 25, 100, 400, 1,600, 6,400 and 25,600 kills.</p></div><button class="btn ghost" data-act="bBack">Back</button></div>
+      <div class="bgrid">${rows}</div>
+    </div>`, e => { if (e.code === 'Escape') actions.bBack(); return true; }, 'modal dim');
+    actions.bBack = () => { close(); title(); };
   }
 
   // ---------- feats ----------

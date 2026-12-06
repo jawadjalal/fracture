@@ -31,6 +31,8 @@ console.log('CONTENT', JSON.stringify(counts));
 // exercise everything: force mutators, alt maps, the shrine and chests
 await page.evaluate(() => {
   window.__muts = {}; window.__maps = {};
+  window.__events = {}; const er = Events.roll.bind(Events); Events.roll = n => { const e = (n >= 3 && n % 5) ? pick(Object.keys(EVENTS)) : null; if (e) __events[e] = 1; return e; };
+  G.save.artifacts = {}; for (const a of ARTIFACTS.slice(0, 5)) G.save.artifacts[a.id] = 3; G.save.artEquip = ARTIFACTS.slice(0, 5).map(a => a.id); G.save.supers = 1; G.save.rebirths = 1;
   const rm = Sys.rollMut.bind(Sys);
   Sys.rollMut = n => (n < 3 || n % 5 === 0) ? null : (Math.random() < 0.7 ? pick(MUT_IDS) : rm(n));
   const bm = Bot.modal.bind(Bot); let same = 0, last = null;
@@ -80,6 +82,7 @@ for (const o of runs) {
 }
 const seen = await page.evaluate(() => ({ muts: Object.keys(__muts), maps: Object.keys(__maps) }));
 console.log('MUTATORS', seen.muts.join(', '));
+console.log('EVENTS', JSON.stringify(await page.evaluate(() => Object.keys(window.__events))), 'ARTIFACTS', JSON.stringify(await page.evaluate(() => ({ owned: Object.keys(G.save.artifacts || {}).length, eq: Relics.equipped().length, best: Bestiary.total() }))));
 console.log('MAPS', seen.maps.join(', '));
 console.log('MODALS', JSON.stringify(await page.evaluate(() => ({ seen: window.__modals, stuck: window.__stuckModal || [] }))));
 console.log('STUCK', JSON.stringify(await page.evaluate(() => window.__stuck || []), null, 1));

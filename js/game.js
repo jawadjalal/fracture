@@ -42,6 +42,8 @@ function sanitiseSave(raw) {
   d.charGloom = map(raw.charGloom, GLOOM_MAX); d.charXp = map(raw.charXp); d.feats = map(raw.feats, 1); d.runsAt = map(raw.runsAt);
   for (const k of ['souls', 'cores', 'rebirths', 'supers', 'cindersSince', 'soulsSince', 'bestSince']) d[k] = num(raw[k]);
   d.soulUps = map(raw.soulUps, 100); d.coreUps = map(raw.coreUps, 100);
+  d.artifacts = map(raw.artifacts, 5); d.bestiary = map(raw.bestiary);
+  d.artEquip = Array.isArray(raw.artEquip) ? raw.artEquip.filter(x => typeof x === 'string' && /^[a-z0-9_]{1,40}$/.test(x)).slice(0, 6) : [];
   d.grudge = Math.floor(num(raw.grudge, 10)); d.heirloom = typeof raw.heirloom === 'string' && /^[a-z0-9_]{1,40}$/.test(raw.heirloom) ? raw.heirloom : null;
   d.lastChar = typeof raw.lastChar === 'string' && /^[a-z0-9_]{1,40}$/.test(raw.lastChar) ? raw.lastChar : d.lastChar;
   return d;
@@ -52,7 +54,7 @@ function mergeSaves(a, b) {
   const base = (b.runs > a.runs || (b.runs === a.runs && b.cinders > a.cinders)) ? b : a, o = base === a ? b : a;
   const m = Object.assign({}, base);
   for (const k of ['peak', 'deepest', 'wins', 'bosses', 'kills', 'maxHeat', 'runs', 'gloomMax', 'rebirths', 'supers']) m[k] = Math.max(a[k], b[k]);
-  for (const k of ['meta', 'mastery', 'charWins', 'seen', 'charGloom', 'charXp', 'feats', 'runsAt']) { m[k] = Object.assign({}, base[k]); for (const x in o[k]) m[k][x] = Math.max(m[k][x] || 0, o[k][x]); }
+  for (const k of ['meta', 'mastery', 'charWins', 'seen', 'charGloom', 'charXp', 'feats', 'runsAt', 'artifacts', 'bestiary']) { m[k] = Object.assign({}, base[k]); for (const x in o[k]) m[k][x] = Math.max(m[k][x] || 0, o[k][x]); }
   return m;
 }
 function loadSave() { try { return sanitiseSave(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { } return defaultSave(); }
@@ -322,7 +324,7 @@ function buildRoom(n, reward) {
 function genWaves(n, room) {
   const pool = (room && Sys.pool(n, room.mapIdx)) || enemyPool(n);
   const count = n <= 2 ? 2 : n <= 12 ? 3 : 4;
-  const budget = Math.min(42, 5 + n * 0.95) * (1 + 0.2 * pact('swarm')) * (1 + gloomFx().count) * (room ? Sys.waveScale(room) : 1);
+  const budget = Math.min(60, 5 + n * 0.95) * (1 + 0.2 * pact('swarm')) * (1 + gloomFx().count) * (room ? Sys.waveScale(room) : 1) * (1 + Math.max(0, n - 8) * 0.025);
   const gfx = gloomFx(); const eliteChance = (n < 3 ? (gfx.earlyElite ? 0.03 : 0) : Math.min(0.18, 0.03 + n * 0.006)) + 0.08 * pact('guard') + gfx.elite + (room ? Sys.eliteBonus(room) : 0);
   const waves = [];
   for (let w = 0; w < count; w++) {
@@ -424,10 +426,10 @@ function spawnBoss() {
   const key = BIOMES[R.bi].boss;
   const bd = BOSSES[key];
   const sc = scaleFor(n);
-  const hp = bd.hp * sc * (1 + Math.max(0, n - 5) / 4) * (1 + 0.5 * pact('stone')) * (pact('tyrant') ? 2 : 1) * (1 + gloomFx().hp) * (1 + gloomFx().boss);
+  const hp = bd.hp * sc * (1 + Math.max(0, n - 5) / 4) * (1 + 0.5 * pact('stone')) * (pact('tyrant') ? 2 : 1) * (1 + gloomFx().hp) * (1 + gloomFx().boss) * (n <= 5 ? 0.7 : n <= 10 ? 0.85 : 1);
   const e = {
     type: 'boss', key, d: bd, boss: true, x: 0, y: -R.H / 4, vx: 0, vy: 0, r: bd.r, hp, maxHp: hp, elite: false,
-    speed: bd.speed, dmg: Math.round((11 + n * 0.6) * (1 + 0.3 * pact('teeth')) * (1 + gloomFx().dmg)), state: 'idle', t: 1.4, flash: 0, kbx: 0, kby: 0,
+    speed: bd.speed, dmg: Math.round((11 + n * 0.6) * (1 + 0.3 * pact('teeth')) * (1 + gloomFx().dmg) * (n <= 10 ? 0.8 : 1)), state: 'idle', t: 1.4, flash: 0, kbx: 0, kby: 0,
     burnT: 0, burnDps: 0, burnTick: 0, chill: 0, chillT: 0, frozen: 0, acc: 0, accT: 0, accCrit: false,
     contactCd: 0, spawnT: 0.6, face: Math.PI / 2, anim: 0, dead: false, cur: null, queue: [], ph2: false, hidden: false, alpha: 1,
   };
@@ -1645,7 +1647,7 @@ function updatePickups(dt) {
     const k = G.pickups[i];
     k.t += dt;
     if (k.kind === 'reward') {
-      if (!p.dead && Math.hypot(p.x - k.x, p.y - k.y) < 46 && G.phase === 'cleared' && !G.modal) {
+      if (!p.dead && Math.hypot(p.x - k.x, p.y - k.y) < 58 && G.phase === 'cleared' && !G.modal) {
         G.pickups.splice(i, 1);
         ring(k.x, k.y, 10, 120, 0.4, '#ffffff', 4);
         grantReward(k.reward);

@@ -116,8 +116,12 @@ onCleared = function () {
   }
   const cx = Math.max(-R.W / 2 + 140, Math.min(R.W / 2 - 140, p.x)), cy = Math.max(-R.H / 2 + 160, Math.min(R.H / 2 - 160, p.y - 150));
   choices.forEach((rw, i) => {
-    const x = cx + (i - (choices.length - 1) / 2) * 170;
-    G.pickups.push({ kind: 'reward', reward: rw, x, y: cy, t: 0, vx: 0, vy: 0, orb: true });
+    let x = cx + (i - (choices.length - 1) / 2) * 170, y = cy;
+    // never inside a pillar or a wall: nudge, then fall back to a free spot
+    const blocked = (px, py) => !insideRoom(px, py, 70) || R.pillars.some(q => Math.hypot(q.x - px, q.y - py) < q.r + 60);
+    for (let k = 0; k < 24 && blocked(x, y); k++) { const a = k * 2.4, d = 40 + k * 18; x = cx + Math.cos(a) * d; y = cy + Math.sin(a) * d; }
+    if (blocked(x, y)) { const q = randomPoint(80, p.x, p.y, 0); x = q.x; y = q.y; }
+    G.pickups.push({ kind: 'reward', reward: rw, x, y, t: 0, vx: 0, vy: 0, orb: true });
   });
 };
 
@@ -155,11 +159,17 @@ updateRoomFlow = function (dt) {
   _updateRoomFlowA(dt);
   const R = G.room, r = G.run, p = G.player;
   if (!R || G.phase !== 'combat' || p.dead) return;
-  if (R._kills !== r.kills) { R._kills = r.kills; R._idle = 0; return; }
+  if (R._wn !== r.room) { R._wn = r.room; R._wt = 0; R._lastPull = 0; }
+  R._wt += dt;
+  const long = R._wt > 75 && R._wt - R._lastPull > 20;
+  if (R._kills !== r.kills) { R._kills = r.kills; R._idle = 0; if (!long) return; }
   R._idle = (R._idle || 0) + dt;
-  if (R._idle < 20) return;
+  if (R._idle < 20 && !long) return;
+  R._lastPull = R._wt;
   const live = G.enemies.filter(e => !e.dead && !e.boss);
-  if (!live.length || live.length > 3 || G.spawns.length) return;
+  if (!live.length || G.spawns.length) return;
+  live.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+  live.splice(0, Math.max(0, live.length - 8));
   R._idle = 0;
   UI.toast('The stragglers are drawn out', '#e9ecf2');
   for (const e of live) {

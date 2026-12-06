@@ -369,6 +369,8 @@ function charLevelStats(l) { return { dmg: l, maxHp: 2 * l, luck: Math.floor(l /
 
 // ---------- feats: one-off goals with cinder rewards (content in js/content/feats.js) ----------
 const FEATS = [];
+// ---------- artifacts: permanent relics equipped across runs (content in js/content/artifacts.js) ----------
+const ARTIFACTS = [];
 
 // ---------- vein mastery (permanent) ----------
 const MASTERY_STEPS = [8, 24, 50, 90, 150, 230, 340, 480, 660, 900];
